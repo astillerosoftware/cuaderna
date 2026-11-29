@@ -1044,6 +1044,34 @@ body::before{content:"";position:fixed;left:0;right:0;top:0;height:env(safe-area
 .pal-it.on{background:var(--raise)}.pal-it.on>svg{color:var(--spark)}
 .pal-nada{color:var(--muted);padding:16px;margin:0}
 .pal-pie{margin:0;padding:8px 14px;border-top:1px solid var(--line);color:var(--faint);font-size:12px;display:flex;gap:4px;align-items:center;flex-wrap:wrap}
+
+/* ===== Ordenador: soltar archivos y Tablero ===== */
+.soltar-arch{position:fixed;inset:12px;z-index:96;border:3px dashed var(--spark);border-radius:24px;background:color-mix(in srgb,var(--bg) 82%,transparent);display:grid;place-items:center;pointer-events:none}
+.soltar-arch div{display:flex;flex-direction:column;align-items:center;gap:6px;text-align:center}.soltar-arch svg{width:40px;height:40px;color:var(--spark)}
+.soltar-arch b{font-size:19px}.soltar-arch small{color:var(--muted)}
+#main>section#vTablero{max-width:1400px}
+.kb-filtros{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:4px 0 14px}
+.kb-filtros label{display:inline-flex;align-items:center;gap:6px;color:var(--muted)}.kb-filtros svg{width:16px;height:16px}
+.kb-filtros select{height:38px;border-radius:11px;border:1px solid var(--line);background:var(--surface);color:var(--text);font:inherit;font-size:14px;padding:0 10px;max-width:260px}
+.kb{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;align-items:start}
+.kb-col{background:var(--raise);border:1.5px solid transparent;border-radius:18px;padding:10px;display:flex;flex-direction:column;gap:8px;min-height:320px}
+.kb-col.soltar{border-color:var(--spark);background:color-mix(in srgb,var(--spark) 10%,var(--raise))}
+.kb-cab{display:flex;align-items:center;gap:8px;padding:2px 4px}.kb-cab svg{width:18px;height:18px;color:var(--muted)}.kb-cab b{font-size:15px}
+.kb-cab em{margin-left:auto;font-style:normal;font-size:12.5px;font-weight:600;padding:1px 8px;border-radius:10px;background:var(--surface)}
+.kb-espera .kb-cab svg{color:#c78a14}.kb-hecho .kb-cab svg{color:var(--home)}
+.kb-lista{display:flex;flex-direction:column;gap:7px}
+.kb-n{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:10px 12px;cursor:pointer;display:flex;flex-direction:column;gap:6px}
+.kb-n:hover{border-color:var(--muted)}.kb-n b{font-weight:500;font-size:14.5px;line-height:1.3}.kb-n.imp{box-shadow:inset 3px 0 0 #c78a14}
+.kb-hecho .kb-n b{text-decoration:line-through;color:var(--faint)}
+.kb-n.abierta{border-color:var(--spark);background:color-mix(in srgb,var(--spark) 9%,var(--surface))}
+.kb-n.sel{background:color-mix(in srgb,var(--work) 12%,var(--surface));box-shadow:inset 0 0 0 2px color-mix(in srgb,var(--work) 55%,transparent)}
+.kb-n.arrastrando{opacity:.45}
+.kb-meta{display:flex;flex-wrap:wrap;gap:4px 10px;color:var(--muted);font-size:12.5px}.kb-meta span{display:inline-flex;align-items:center;gap:4px}.kb-meta svg{width:13px;height:13px}
+.kb-meta .venc{color:var(--danger);font-weight:600}.kb-meta .hoy{color:var(--spark-text);font-weight:600}
+.kb-vacio{margin:6px 4px;color:var(--faint);font-size:13px}
+.kb-mas{align-self:flex-start;display:inline-flex;align-items:center;gap:5px;padding:6px 10px;border-radius:10px;color:var(--muted);font:inherit;font-size:13.5px}.kb-mas:hover{background:var(--surface);color:var(--text)}.kb-mas svg{width:15px;height:15px}
+@container (max-width:700px){.kb{grid-template-columns:1fr}}
+#vTablero{container-type:inline-size}
 </style>
 </head>
 <body>
@@ -1163,6 +1191,7 @@ body::before{content:"";position:fixed;left:0;right:0;top:0;height:env(safe-area
 
     <section id="vHoy" class="oculto" data-v="hoy"></section>
     <section id="vSemana" class="oculto" data-v="semana"></section>
+    <section id="vTablero" class="oculto" data-v="tablero"></section>
     <section id="vNotas" class="oculto" data-v="notas">
       <div class="cab"><div><h1>Cuaderno</h1></div><div class="esp"></div><button class="ibtn cab-ayuda" type="button" data-ayuda-pant aria-label="Ayuda de esta pantalla" title="Ayuda de esta pantalla">?</button><button class="sync cab-sync" data-sync></button></div>
       <div class="busca"><span id="icBusca"></span><input id="q" type="search" placeholder="Buscar en todo: textos, fotos, PDF y #etiquetas"></div>
@@ -1496,6 +1525,6 @@ body::before{content:"";position:fixed;left:0;right:0;top:0;height:env(safe-area
 
 <script src="arranque.js"></script>
 <script src="servidor.js"></script>
-<script src="app.js?v=0.60"></script>
+<script src="app.js?v=0.61"></script>
 </body>
 </html>
