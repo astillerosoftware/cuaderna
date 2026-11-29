@@ -921,7 +921,7 @@ a.firma-side,a.firma-login{color:var(--faint)}a.autoria{color:var(--muted)}.firm
 .btn-subir{position:fixed;right:16px;bottom:calc(env(safe-area-inset-bottom) + 100px);z-index:40;width:44px;height:44px;border-radius:50%;border:1px solid var(--line);background:var(--surface);color:var(--text);box-shadow:0 6px 18px rgba(0,0,0,.18);display:flex;align-items:center;justify-content:center;opacity:0;pointer-events:none;transform:translateY(8px);transition:opacity .2s,transform .2s;cursor:pointer}.btn-subir svg{width:20px;height:20px}.btn-subir.on{opacity:1;pointer-events:auto;transform:none}
 @media (min-width:900px){.btn-subir{bottom:28px}}
 body::before{content:"";position:fixed;left:0;right:0;top:0;height:env(safe-area-inset-top);background:var(--bg);z-index:35;pointer-events:none}
-.menu-fijo{position:sticky;top:env(safe-area-inset-top);z-index:30;display:flex;gap:8px;margin:8px -16px 6px;padding:8px 16px;background:color-mix(in srgb,var(--bg) 94%,transparent);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);border-bottom:1px solid transparent}
+.menu-fijo{position:sticky;top:env(safe-area-inset-top);z-index:26;display:flex;gap:8px;margin:8px -16px 6px;padding:8px 16px;background:color-mix(in srgb,var(--bg) 94%,transparent);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);border-bottom:1px solid transparent}
 .mf-btn{flex:1 1 0;min-width:0;display:inline-flex;align-items:center;justify-content:center;gap:6px;height:40px;padding:0 10px;border-radius:12px;border:1px solid var(--line);background:var(--surface);color:var(--text);font:inherit;font-size:14px;cursor:pointer}
 .mf-btn>svg{width:16px;height:16px;flex:none;color:var(--muted)}.mf-btn>svg:last-child{width:14px;height:14px}.mf-btn span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.mf-btn b{font-size:12.5px;min-width:20px;height:20px;padding:0 6px;border-radius:10px;background:var(--raise,rgba(127,127,127,.15));display:inline-flex;align-items:center;justify-content:center}
 .mf-btn.alerta b{background:#C2412D;color:#fff}.mf-btn.on{border-color:var(--spark);background:color-mix(in srgb,var(--spark) 10%,var(--surface))}.mf-btn.on>svg:first-child{color:var(--spark)}.mf-btn.quitar{flex:0 0 40px;padding:0}
@@ -943,6 +943,39 @@ body::before{content:"";position:fixed;left:0;right:0;top:0;height:env(safe-area
 .aclarar.repaso{border-color:#e9b24a}
 .plus-planes{display:flex;flex-direction:column;gap:8px;margin:12px 0 4px}.plus-planes .btn{flex-direction:column;align-items:center;gap:0;padding:12px;font-size:15px;width:100%}.plus-planes .btn small{font-weight:500;font-size:12.5px;opacity:.85}.plus-compra .on-pie{flex-wrap:wrap}
 .plus-lista{list-style:none;padding:0;margin:0;display:flex;flex-direction:column;gap:8px}.plus-lista li{background:var(--raise);border-radius:12px;padding:10px 12px;display:flex;flex-direction:column}.plus-lista li.on{outline:2px solid #e9b24a}.plus-lista small{color:var(--muted)}.plus-nota{font-size:13.5px}
+
+/* ===== Ordenador: Cuaderna para gestionar y consultar =====
+   «Nueva nota» es una ventana encima de lo que estás viendo; la nota abierta, un panel a la derecha (pantallas anchas) */
+.solo-pc,.crear-mini .solo-pc,.cap-cerrar,#veloCap,.side-nueva{display:none}
+@media (min-width:900px) and (min-height:560px){
+  .solo-pc,.crear-mini .solo-pc{display:inline-flex}
+  .side-nav .side-nueva,.side-nav .side-nueva:hover{color:#FBF3E4}
+  .side-nueva{display:flex;align-items:center;gap:10px;width:100%;margin:0 0 14px;padding:12px 14px;border-radius:14px;background:var(--spark);color:#FBF3E4;font:inherit;font-weight:600;font-size:15px;cursor:pointer;box-shadow:0 8px 20px -10px rgba(126,33,29,.7)}
+  .side-nueva:hover{background:var(--spark-deep)}.side-nueva svg{width:19px;height:19px;stroke-width:2.2}
+  .side-nueva kbd{margin-left:auto;font:inherit;font-size:11.5px;font-weight:600;padding:1px 7px;border-radius:6px;background:rgba(255,255,255,.18)}
+  body.captura-pc #veloCap{display:block;position:fixed;inset:0;z-index:28;background:rgba(10,15,28,.38)}
+  body.captura-pc #vAnotar{position:fixed;z-index:29;left:calc(50% + 120px);top:50%;transform:translate(-50%,-50%);width:min(680px,calc(100vw - 300px));height:min(640px,calc(100dvh - 60px));max-width:none;max-height:none;margin:0;
+    background:var(--bg);border:1px solid var(--line);border-radius:28px;padding:14px 18px 18px;box-shadow:0 30px 80px -20px rgba(0,0,0,.5)}
+  body.captura-pc #vAnotar .cap-cerrar{display:grid}
+  body.captura-pc #vAnotar .cab-sync{display:none}
+  /* en la ventana, la voz sigue a mano pero sin el sello grande; el ancla pasa a «Otras formas de crear» */
+  #vAnotar .dock #bAncla{display:none}
+  #vAnotar .dock{justify-content:flex-end;gap:10px}
+  #vAnotar .dock .chispa{width:54px;height:54px;order:-1;margin-right:auto}
+  #vAnotar .dock .chispa svg{width:24px;height:24px}
+  #vAnotar .dock .chispa::before{inset:-5px}
+  #vAnotar .crear-mini{display:flex}
+}
+@media (min-width:1200px) and (min-height:560px){
+  body.nota-panel{--panel-w:clamp(460px,40vw,660px)}
+  body.nota-panel #main{margin-right:var(--panel-w);padding-left:28px;padding-right:28px}
+  body.nota-panel .hoja.editor{left:auto;right:0;top:0;bottom:0;width:var(--panel-w);max-height:none;height:100dvh;border-radius:0;border-left:1px solid var(--line);
+    transform:translateX(24px);box-shadow:-18px 0 40px -28px rgba(0,0,0,.35);z-index:27}
+  body.nota-panel .hoja.editor.on{transform:none}
+  body.nota-panel .hoja.editor .ebar{border-radius:0}
+  body.nota-panel .accion .largo{display:none} body.nota-panel .accion .corto{display:inline}
+  .fila.abierta{background:color-mix(in srgb,var(--spark) 9%,var(--surface));box-shadow:inset 3px 0 0 var(--spark)}
+}
 </style>
 </head>
 <body>
@@ -1008,6 +1041,7 @@ body::before{content:"";position:fixed;left:0;right:0;top:0;height:env(safe-area
         <div class="esp"></div>
         <button class="ibtn cab-ayuda" type="button" data-ayuda-pant aria-label="Ayuda de esta pantalla" title="Ayuda de esta pantalla">?</button>
         <button class="sync cab-sync" data-sync></button>
+        <button class="ibtn cap-cerrar" type="button" id="capCerrar" aria-label="Cerrar (lo escrito se queda guardado)" title="Cerrar (lo escrito se queda guardado)"></button>
       </div>
       <div class="papel" id="papel">
         <div class="campo" id="campo"><span id="icTeclado"></span>
@@ -1047,6 +1081,7 @@ body::before{content:"";position:fixed;left:0;right:0;top:0;height:env(safe-area
         <button type="button" id="crEscanear"><span data-i="doc"></span>Escanear</button>
         <button type="button" id="crWeb"><span data-i="web"></span>Página web</button>
         <button type="button" id="crPlantilla"><span data-i="plantilla"></span>Plantilla</button>
+        <button type="button" id="crAncla" class="solo-pc" title="Guarda la hora exacta de un momento para completarlo después"><span data-i="ancla"></span>Ancla</button>
       </div>
       <div class="dock">
         <button class="tool" id="bAncla" aria-label="Ancla: guarda la hora"></button>
@@ -1072,6 +1107,7 @@ body::before{content:"";position:fixed;left:0;right:0;top:0;height:env(safe-area
     <section id="vAyuda" class="oculto ayuda" data-v="ayuda"></section>
   </div>
 
+  <div id="veloCap" aria-hidden="true"></div>
   <nav id="tabs"></nav>
 </div>
 
@@ -1391,6 +1427,6 @@ body::before{content:"";position:fixed;left:0;right:0;top:0;height:env(safe-area
 
 <script src="arranque.js"></script>
 <script src="servidor.js"></script>
-<script src="app.js?v=0.57.4"></script>
+<script src="app.js?v=0.58"></script>
 </body>
 </html>
