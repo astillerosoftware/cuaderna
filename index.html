@@ -976,6 +976,53 @@ body::before{content:"";position:fixed;left:0;right:0;top:0;height:env(safe-area
   body.nota-panel .accion .largo{display:none} body.nota-panel .accion .corto{display:inline}
   .fila.abierta{background:color-mix(in srgb,var(--spark) 9%,var(--surface));box-shadow:inset 3px 0 0 var(--spark)}
 }
+
+/* ===== Ordenador: atajos, arrastrar y soltar, Semana ===== */
+.side-atajos{display:none}
+@media (min-width:900px) and (min-height:560px){
+  .side-nav .side-atajos{display:flex;margin-top:10px;font-size:13px;color:var(--faint)}.side-nav .side-atajos svg{width:17px;height:17px}
+  .side-atajos kbd{margin-left:auto;font:inherit;font-size:11.5px;padding:0 6px;border-radius:6px;border:1px solid var(--line)}
+}
+.atajos-l{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}
+.atajos-l li{display:flex;align-items:center;gap:12px;font-size:14.5px}.atajos-l li>span{flex:0 0 118px;color:var(--muted);font-size:12.5px}
+.atajos-l kbd,.atajos-caja kbd{display:inline-block;min-width:26px;text-align:center;font:inherit;font-weight:600;font-size:12.5px;padding:3px 7px;border-radius:7px;background:var(--raise);border:1px solid var(--line);border-bottom-width:2px;color:var(--text)}
+.atajos-fondo{align-items:center}
+[draggable="true"]{-webkit-user-drag:element}
+.fila.arrastrando,.sem-n.arrastrando{opacity:.45}
+.soltar-nota{position:fixed;z-index:85;left:calc(240px + 24px);right:24px;bottom:18px;max-height:46vh;overflow:auto;background:var(--surface);border:1px solid var(--line);border-radius:20px;padding:12px 14px;box-shadow:0 24px 60px -18px rgba(0,0,0,.45);display:flex;flex-direction:column;gap:8px}
+.sn-cab{margin:0;font-weight:600;font-size:14px}
+.sn-fila{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.sn-t{display:inline-flex;align-items:center;gap:6px;color:var(--muted);font-size:13px;width:84px}.sn-t svg{width:16px;height:16px}
+.sn-fila button{padding:8px 12px;border-radius:11px;border:1.5px dashed var(--line);background:var(--bg);color:var(--text);font:inherit;font-size:13.5px;display:inline-flex;align-items:center;gap:5px}
+.sn-fila button svg{width:15px;height:15px}
+.sn-fila button.sub{font-size:12.5px;color:var(--muted)}.sn-fila button.actual{border-style:solid;border-color:var(--muted)}
+.sn-fila button.quitar{color:var(--danger)}.sn-fila button.hecha{color:var(--home)}
+.sn-fila button.soltar,.sem-dia.soltar,.libreta.soltar{border-color:var(--spark)!important;border-style:solid!important;background:color-mix(in srgb,var(--spark) 12%,var(--surface))!important}
+#main>section#vSemana{max-width:1400px}
+.sem-nav{display:flex;align-items:center;gap:8px;margin:4px 0 14px;flex-wrap:wrap}
+.sem-nav .btn{height:38px;padding:0 12px}.sem-nav .btn.on{border-color:var(--spark);color:var(--spark-text)}
+.sem-pista{color:var(--faint);font-size:13px;margin-left:6px}
+#vSemana{container-type:inline-size}
+.sem-grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:8px;align-items:stretch}
+@container (max-width:880px){.sem-grid{grid-template-columns:repeat(auto-fill,minmax(150px,1fr))}}
+.sem-venc{background:var(--danger-soft);border:1.5px solid color-mix(in srgb,var(--danger) 40%,var(--line));border-radius:16px;padding:10px;margin-bottom:10px}
+.sem-venc .sem-cab span{color:var(--muted);font-size:12.5px;margin-left:8px}.sem-venc .sem-cab em{margin-left:8px}
+.sem-venc .sem-lista{flex-direction:row;flex-wrap:wrap;margin-top:8px}.sem-venc .sem-n{max-width:220px}
+.sem-dia{background:var(--surface);border:1.5px solid var(--line);border-radius:16px;padding:10px 8px;display:flex;flex-direction:column;gap:6px;min-height:260px;min-width:0}
+.sem-dia.hoy{border-color:var(--spark);box-shadow:inset 0 3px 0 var(--spark)}
+.sem-dia.pasado{opacity:.75}.sem-dia.venc{border-color:color-mix(in srgb,var(--danger) 45%,var(--line));background:var(--danger-soft)}
+.sem-cab{display:flex;align-items:baseline;gap:6px}.sem-cab b{font-size:13.5px}.sem-cab span{color:var(--muted);font-size:13px}
+.sem-cab em{margin-left:auto;font-style:normal;font-size:12px;font-weight:600;min-width:20px;height:20px;padding:0 6px;border-radius:10px;background:var(--raise);display:inline-flex;align-items:center;justify-content:center}
+.sem-dia.hoy .sem-cab b{color:var(--spark-text)}
+.sem-lista{display:flex;flex-direction:column;gap:5px}
+.sem-n{display:flex;flex-direction:column;gap:1px;padding:7px 9px;border-radius:10px;background:var(--bg);border:1px solid var(--line);cursor:pointer;font-size:13.5px;line-height:1.3}
+.sem-n:hover{border-color:var(--muted)}.sem-n small{color:var(--work);font-weight:600;font-size:12px}.sem-n i{font-style:normal;color:var(--faint);font-size:11.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sem-n span{overflow:hidden;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical}
+.sem-n.hecha span{text-decoration:line-through;color:var(--faint)}.sem-n.imp{box-shadow:inset 3px 0 0 #c78a14}
+.sem-n.abierta{border-color:var(--spark);background:color-mix(in srgb,var(--spark) 9%,var(--surface))}
+.sem-vacio,.sem-ayuda{margin:0;color:var(--faint);font-size:12.5px}
+.sem-mas{margin-top:auto;align-self:flex-start;display:inline-flex;align-items:center;gap:4px;padding:5px 8px;border-radius:9px;color:var(--muted);font:inherit;font-size:12.5px;opacity:.7}
+.sem-mas:hover{opacity:1;background:var(--raise)}.sem-mas svg{width:14px;height:14px}
 </style>
 </head>
 <body>
@@ -1094,6 +1141,7 @@ body::before{content:"";position:fixed;left:0;right:0;top:0;height:env(safe-area
     </section>
 
     <section id="vHoy" class="oculto" data-v="hoy"></section>
+    <section id="vSemana" class="oculto" data-v="semana"></section>
     <section id="vNotas" class="oculto" data-v="notas">
       <div class="cab"><div><h1>Cuaderno</h1></div><div class="esp"></div><button class="ibtn cab-ayuda" type="button" data-ayuda-pant aria-label="Ayuda de esta pantalla" title="Ayuda de esta pantalla">?</button><button class="sync cab-sync" data-sync></button></div>
       <div class="busca"><span id="icBusca"></span><input id="q" type="search" placeholder="Buscar en todo: textos, fotos, PDF y #etiquetas"></div>
@@ -1427,6 +1475,6 @@ body::before{content:"";position:fixed;left:0;right:0;top:0;height:env(safe-area
 
 <script src="arranque.js"></script>
 <script src="servidor.js"></script>
-<script src="app.js?v=0.58"></script>
+<script src="app.js?v=0.59"></script>
 </body>
 </html>
