@@ -1086,6 +1086,13 @@ body::before{content:"";position:fixed;left:0;right:0;top:0;height:env(safe-area
 .vp-adj,.vp-meta{display:flex;flex-wrap:wrap;gap:4px 10px;font-size:12.5px;color:var(--muted)}.vp-adj span,.vp-meta span{display:inline-flex;align-items:center;gap:4px;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .vp-adj svg,.vp-meta svg{width:13px;height:13px;flex:none}.vp-meta .venc{color:var(--danger);font-weight:600}
 .vp-pie{color:var(--faint);font-size:11.5px;border-top:1px solid var(--line);padding-top:7px}
+
+/* Tarjetas de visita y notas de consulta: sin casilla de hecha, con accesos directos */
+.fila .chk.consulta{display:grid;place-items:center;border-style:solid;border-color:var(--line);background:var(--raise);color:var(--muted);cursor:default}
+.fila .chk.consulta svg{width:16px;height:16px;opacity:1;transform:none}
+.tj-accs{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.tj-acc{display:inline-flex;align-items:center;gap:5px;padding:5px 10px;border-radius:999px;border:1px solid var(--line);background:var(--bg);color:var(--text);font-size:13px;text-decoration:none}
+.tj-acc:hover{border-color:var(--muted)}.tj-acc svg{width:14px;height:14px}
 </style>
 </head>
 <body>
@@ -1539,6 +1546,6 @@ body::before{content:"";position:fixed;left:0;right:0;top:0;height:env(safe-area
 
 <script src="arranque.js"></script>
 <script src="servidor.js"></script>
-<script src="app.js?v=0.62"></script>
+<script src="app.js?v=0.63"></script>
 </body>
 </html>
