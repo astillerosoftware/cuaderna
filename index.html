@@ -1093,6 +1093,14 @@ body::before{content:"";position:fixed;left:0;right:0;top:0;height:env(safe-area
 .tj-accs{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
 .tj-acc{display:inline-flex;align-items:center;gap:5px;padding:5px 10px;border-radius:999px;border:1px solid var(--line);background:var(--bg);color:var(--text);font-size:13px;text-decoration:none}
 .tj-acc:hover{border-color:var(--muted)}.tj-acc svg{width:14px;height:14px}
+
+/* Dictado guiado */
+.guia-panel{margin:8px 0 4px;padding:14px 16px;border-radius:18px;background:var(--surface);border:1.5px solid var(--spark);display:flex;flex-direction:column;gap:8px;text-align:center}
+.gp-pasos{display:flex;justify-content:center;gap:6px;flex-wrap:wrap}.gp-pasos span{font-size:12px;padding:3px 9px;border-radius:999px;background:var(--raise);color:var(--muted)}
+.gp-pasos span.on{background:var(--spark);color:#FBF3E4;font-weight:600}.gp-pasos span.hecho{color:var(--home)}
+.gp-preg{margin:2px 0 0;font-family:var(--display);font-size:24px;line-height:1.2}
+.gp-estado{margin:0;color:var(--muted);font-size:14px}
+.gp-btns{display:flex;justify-content:center;gap:8px}.gp-btns .btn{height:46px;padding:0 20px;font-size:15px}
 </style>
 </head>
 <body>
@@ -1546,6 +1554,6 @@ body::before{content:"";position:fixed;left:0;right:0;top:0;height:env(safe-area
 
 <script src="arranque.js"></script>
 <script src="servidor.js"></script>
-<script src="app.js?v=0.63"></script>
+<script src="app.js?v=0.64"></script>
 </body>
 </html>

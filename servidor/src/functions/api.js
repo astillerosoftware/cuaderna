@@ -84,6 +84,7 @@ const G_REDIRECCIONES = lista(process.env.GOOGLE_REDIRECTS, ["https://cuaderna.a
 const MAX_VOZ = +process.env.MAX_VOZ_MIN_DIA || 60;
 const hayIA = () => !!(process.env.AOAI_ENDPOINT && process.env.AOAI_CLAVE);
 const hayVoz = () => !!(process.env.SPEECH_CLAVE && process.env.SPEECH_REGION);
+const HABLA = new Map();   // frases ya leídas (las preguntas del dictado guiado), para no pedirlas cada vez
 
 // ---------- Cuaderna Plus con Google Play ----------
 const PAQUETE = "es.astillerosoftware.cuaderna", PRODUCTO_PLUS = "cuaderna_plus";
@@ -391,6 +392,24 @@ const rutas = {
     const texto = await r.text();
     if (r.ok) await contar(u, "voz", Math.round(Math.max(0, audio.length - 44) / 32000));
     return {crudo: texto, status: r.status};
+  },
+
+  // Dictado guiado: lee en voz alta una pregunta corta (Azure Speech, voz neuronal en español). Devuelve el MP3 en base64.
+  async "POST habla"(request, yo){
+    const u = await usuarioDe(yo);
+    if (u.estado !== "autorizado") return [{error: "Tu acceso aún no está autorizado"}, 403];
+    if (!hayVoz()) return [{error: "La voz no está configurada en el servidor"}, 503];
+    const {texto} = await request.json().catch(() => ({}));
+    const t = String(texto || "").replace(/[<>&"]/g, "").trim();
+    if (!t || t.length > 160) return [{error: "Texto no válido"}, 400];
+    if (HABLA.has(t)) return {mp3: HABLA.get(t)};
+    const ssml = `<speak version="1.0" xml:lang="es-ES"><voice name="es-ES-ElviraNeural"><prosody rate="+4%">${t}</prosody></voice></speak>`;
+    const r = await fetch(`https://${process.env.SPEECH_REGION}.tts.speech.microsoft.com/cognitiveservices/v1`, {method: "POST",
+      headers: {"Ocp-Apim-Subscription-Key": process.env.SPEECH_CLAVE, "Content-Type": "application/ssml+xml", "X-Microsoft-OutputFormat": "audio-24khz-48kbitrate-mono-mp3", "User-Agent": "Cuaderna"}, body: ssml});
+    if (!r.ok) return [{error: `Voz (${r.status})`}, 502];
+    const mp3 = Buffer.from(await r.arrayBuffer()).toString("base64");
+    if (HABLA.size < 200) HABLA.set(t, mp3);
+    return {mp3};
   },
 
   // Guarda una página web: título, descripción, imagen, texto y (si hay IA) un resumen
