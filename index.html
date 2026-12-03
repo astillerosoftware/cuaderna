@@ -1115,6 +1115,13 @@ body::before{content:"";position:fixed;left:0;right:0;top:0;height:env(safe-area
   .side-nav .side-vista{font-size:14px}.side-nav .side-vista svg{width:16px;height:16px}
   .side-nav .side-vista span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 }
+
+/* Modo foco */
+.foco-bar{position:fixed;z-index:60;top:calc(env(safe-area-inset-top) + 8px);left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:8px;padding:6px 6px 6px 14px;border-radius:999px;background:var(--ink);color:var(--on-ink);font-size:13.5px;box-shadow:0 10px 30px -12px rgba(0,0,0,.5);max-width:calc(100vw - 24px)}
+.foco-bar svg{width:16px;height:16px}.foco-bar span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.foco-bar button{padding:5px 12px;border-radius:999px;background:rgba(255,255,255,.16);color:var(--on-ink);font:inherit;font-weight:600}
+@media (min-width:900px) and (min-height:560px){.foco-bar{left:calc(50% + 120px)}}
+body.con-foco #main{padding-top:calc(env(safe-area-inset-top) + 44px)}
 </style>
 </head>
 <body>
@@ -1309,8 +1316,9 @@ body::before{content:"";position:fixed;left:0;right:0;top:0;height:env(safe-area
           <div class="f-res" id="eFechaRes"></div>
           <input type="date" id="eFecha" aria-label="Fecha"><input type="time" id="eHora" aria-label="Hora (opcional)">
           <div class="atajos"><button class="opc" data-f="0">Hoy</button><button class="opc" data-f="1">Mañana</button><button class="opc" data-f="7">En una semana</button><button class="opc org" id="eAlgun" type="button" title="Sin fecha y fuera de Hoy, hasta que decidas hacerlo">Algún día</button></div></div></div>
-        <div class="prop"><span data-i="repetir"></span><span class="lbl">Empieza y se repite</span><div class="val f-extra">
+        <div class="prop"><span data-i="repetir"></span><span class="lbl">Empieza, se repite y tiempo</span><div class="val f-extra">
           <label title="Hasta ese día la tarea no sale en Hoy, Por hacer ni el Tablero">Empieza <input type="date" id="eInicio" aria-label="Fecha de inicio"></label>
+          <label title="Cuánto te llevará: luego puedes buscar lo que cabe en un rato corto">Tiempo <select id="eDuracion" aria-label="Tiempo estimado"><option value="">Sin estimar</option><option value="5">5 min</option><option value="15">15 min</option><option value="30">30 min</option><option value="60">1 hora</option><option value="120">2 horas</option><option value="240">Media jornada</option></select></label>
           <label>Se repite <select id="eRepite" aria-label="Se repite"><option value="">No</option><option value="diaria">Cada día</option><option value="laborables">De lunes a viernes</option><option value="semanal">Cada semana</option><option value="quincenal">Cada dos semanas</option><option value="mensual">Cada mes</option><option value="anual">Cada año</option></select></label></div></div>
         <div class="prop"><span data-i="sun"></span><span class="lbl">Ámbito</span><div class="val"><div class="segm" id="eAmbito"></div></div></div>
         <div class="prop"><span data-i="tag"></span><span class="lbl">Tipo</span><div class="val"><div class="segm" id="eTipo"></div></div></div>
@@ -1392,10 +1400,11 @@ body::before{content:"";position:fixed;left:0;right:0;top:0;height:env(safe-area
   <select id="lbPadre" class="as-campo"></select>
   <input type="text" id="lbPila" class="as-campo" placeholder="Pila (opcional): Casa, Trabajo, Viajes…" list="lbPilas" autocapitalize="sentences"><datalist id="lbPilas"></datalist>
   <div class="org" id="lbUsoCaja"><label class="lb-et" for="lbUso">Qué guardas en ella</label>
-  <select id="lbUso" class="as-campo"><option value="">Automático</option><option value="tareas">Cosas que hacer: entra en tu organización</option><option value="consulta">Cosas para consultar: tarjetas, recetas, documentos…</option></select>
+  <select id="lbUso" class="as-campo"><option value="">Automático</option><option value="tareas">Cosas que hacer: entra en tu organización</option><option value="proyecto">Proyecto en orden: solo se ve la siguiente tarea</option><option value="consulta">Cosas para consultar: tarjetas, recetas, documentos…</option></select>
   <p class="as-ayuda" id="lbUsoAyuda"></p></div>
   <label class="lb-et">Imagen</label>
   <div class="lb-iconos" id="lbIconos"></div>
+  <button class="btn sec ev-pdf oculto" id="lbFoco"><span data-i="pin"></span><span>Modo foco: ver solo esta libreta</span></button>
   <button class="btn sec ev-pdf oculto" id="lbExportar"><span data-i="doc"></span>Exportar sus tarjetas a Excel o CSV <span class="plus-chip">Plus</span></button>
   <button class="btn sec ev-pdf oculto" id="lbTarjetas"><span data-i="user"></span>Pasar sus tarjetas de visita a contactos <span class="plus-chip">Plus</span></button>
   <div class="hpie"><button class="btn sec oculto" id="lbBorrar">Borrar libreta</button><div class="esp"></div><button class="btn" id="lbGuardar">Guardar</button></div>
@@ -1571,6 +1580,6 @@ body::before{content:"";position:fixed;left:0;right:0;top:0;height:env(safe-area
 
 <script src="arranque.js"></script>
 <script src="servidor.js"></script>
-<script src="app.js?v=0.66"></script>
+<script src="app.js?v=0.67"></script>
 </body>
 </html>
