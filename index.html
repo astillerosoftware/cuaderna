@@ -43,13 +43,14 @@
   --spark:#C0443A; --spark-hi:#E07A64; --spark-deep:#8E2A24; --spark-soft:#3D201A; --spark-text:#EE9A86; --work:#9DB4D6; --work-soft:#252B33; --home:#A3C08F; --home-soft:#27301F;
   --danger:#E4806E; --danger-soft:#3A1F1A; --on-ink:#1E1510; --dots:#3A2A1E; --float:0 12px 32px -14px rgba(0,0,0,.6);
 }
-:root[data-theme="noche"]{
-  --ink:#1E1E1E; --bg:#000; --surface:#060606; --raise:#0F0F0F; --line:#171717; --text:#7C7C7C; --muted:#4E4E4E; --faint:#333;
-  --spark:#6E2622; --spark-hi:#82302A; --spark-deep:#541C19; --spark-soft:#120606; --spark-text:#6E2622;
-  --work:#4B5A78; --work-soft:#0C0F16; --home:#3F6B61; --home-soft:#08110F; --danger:#7A3A30; --danger-soft:#140806;
-  --on-ink:#8A8A8A; --dots:#121212; --float:none;
+:root[data-theme="noche"]{   /* modo noche: blanco y negro, fondo negro y texto gris claro que se lee sin deslumbrar */
+  --ink:#D2D2D2; --bg:#000; --surface:#0B0B0B; --raise:#161616; --line:#262626; --text:#C9C9C9; --muted:#8E8E8E; --faint:#5F5F5F;
+  --spark:#CFCFCF; --spark-hi:#E2E2E2; --spark-deep:#A8A8A8; --spark-soft:#1A1A1A; --spark-text:#E0E0E0;
+  --work:#B4B4B4; --work-soft:#141414; --home:#B4B4B4; --home-soft:#141414; --danger:#D8D8D8; --danger-soft:#1C1C1C;
+  --on-ink:#000; --dots:#141414; --float:none;
 }
-:root[data-theme="noche"] .badge{background:#4A1A16;color:#000}
+:root[data-theme="noche"] .badge{background:#CFCFCF;color:#000}
+:root[data-theme="noche"] img,:root[data-theme="noche"] video{filter:grayscale(1) brightness(.8)}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html,body{margin:0}
 body{font-family:var(--body);font-size:15.5px;line-height:1.45;background:var(--bg);color:var(--text);min-height:100dvh;-webkit-font-smoothing:antialiased}
@@ -477,7 +478,7 @@ details.e-mas{border-top:1px solid var(--line);padding-top:4px}details.e-mas>sum
 /* Estadísticas */
 :root{--cw:#3F63B0;--cp:#119C7C}
 :root[data-theme="dark"]{--cw:#7090E0;--cp:#1FA886}
-:root[data-theme="noche"]{--cw:#3D4C6B;--cp:#2D5A4F}
+:root[data-theme="noche"]{--cw:#9E9E9E;--cp:#C9C9C9}
 #vEstad .filtros{margin-top:6px}
 .kpi em{display:block;font-style:normal;font-size:12.5px;color:var(--faint);margin-top:6px}
 .kpi em.sube{color:var(--home)} .kpi em.mal{color:var(--danger);font-weight:600}
@@ -1554,6 +1555,6 @@ body::before{content:"";position:fixed;left:0;right:0;top:0;height:env(safe-area
 
 <script src="arranque.js"></script>
 <script src="servidor.js"></script>
-<script src="app.js?v=0.64.3"></script>
+<script src="app.js?v=0.64.4"></script>
 </body>
 </html>
