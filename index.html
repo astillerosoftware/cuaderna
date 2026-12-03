@@ -1102,6 +1102,9 @@ body::before{content:"";position:fixed;left:0;right:0;top:0;height:env(safe-area
 .gp-preg{margin:2px 0 0;font-family:var(--display);font-size:24px;line-height:1.2}
 .gp-estado{margin:0;color:var(--muted);font-size:14px}
 .gp-btns{display:flex;justify-content:center;gap:8px}.gp-btns .btn{height:46px;padding:0 20px;font-size:15px}
+
+.f-extra{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center}.f-extra label{display:inline-flex;align-items:center;gap:6px;color:var(--muted);font-size:14px}
+.f-extra input,.f-extra select{height:38px;border-radius:10px;border:1px solid var(--line);background:var(--surface);color:var(--text);font:inherit;font-size:14px;padding:0 8px}
 </style>
 </head>
 <body>
@@ -1296,6 +1299,9 @@ body::before{content:"";position:fixed;left:0;right:0;top:0;height:env(safe-area
           <div class="f-res" id="eFechaRes"></div>
           <input type="date" id="eFecha" aria-label="Fecha"><input type="time" id="eHora" aria-label="Hora (opcional)">
           <div class="atajos"><button class="opc" data-f="0">Hoy</button><button class="opc" data-f="1">Mañana</button><button class="opc" data-f="7">En una semana</button><button class="opc org" id="eAlgun" type="button" title="Sin fecha y fuera de Hoy, hasta que decidas hacerlo">Algún día</button></div></div></div>
+        <div class="prop"><span data-i="repetir"></span><span class="lbl">Empieza y se repite</span><div class="val f-extra">
+          <label title="Hasta ese día la tarea no sale en Hoy, Por hacer ni el Tablero">Empieza <input type="date" id="eInicio" aria-label="Fecha de inicio"></label>
+          <label>Se repite <select id="eRepite" aria-label="Se repite"><option value="">No</option><option value="diaria">Cada día</option><option value="laborables">De lunes a viernes</option><option value="semanal">Cada semana</option><option value="quincenal">Cada dos semanas</option><option value="mensual">Cada mes</option><option value="anual">Cada año</option></select></label></div></div>
         <div class="prop"><span data-i="sun"></span><span class="lbl">Ámbito</span><div class="val"><div class="segm" id="eAmbito"></div></div></div>
         <div class="prop"><span data-i="tag"></span><span class="lbl">Tipo</span><div class="val"><div class="segm" id="eTipo"></div></div></div>
         <div class="prop"><span data-i="carpeta"></span><span class="lbl">Libreta</span><div class="val">
@@ -1555,6 +1561,6 @@ body::before{content:"";position:fixed;left:0;right:0;top:0;height:env(safe-area
 
 <script src="arranque.js"></script>
 <script src="servidor.js"></script>
-<script src="app.js?v=0.64.4"></script>
+<script src="app.js?v=0.65"></script>
 </body>
 </html>
