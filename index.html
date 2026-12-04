@@ -1319,9 +1319,10 @@ body.con-foco #main{padding-top:calc(env(safe-area-inset-top) + 44px)}
           <div class="f-res" id="eFechaRes"></div>
           <input type="date" id="eFecha" aria-label="Fecha"><input type="time" id="eHora" aria-label="Hora (opcional)">
           <div class="atajos"><button class="opc" data-f="0">Hoy</button><button class="opc" data-f="1">Mañana</button><button class="opc" data-f="7">En una semana</button><button class="opc org" id="eAlgun" type="button" title="Sin fecha y fuera de Hoy, hasta que decidas hacerlo">Algún día</button></div></div></div>
-        <div class="prop"><span data-i="repetir"></span><span class="lbl">Empieza, se repite y tiempo</span><div class="val f-extra">
+        <div class="prop"><span data-i="repetir"></span><span class="lbl">Empieza, aviso, repetición y tiempo</span><div class="val f-extra">
           <label title="Hasta ese día la tarea no sale en Hoy, Por hacer ni el Tablero">Empieza <input type="date" id="eInicio" aria-label="Fecha de inicio"></label>
           <label title="Cuánto te llevará: luego puedes buscar lo que cabe en un rato corto">Tiempo <select id="eDuracion" aria-label="Tiempo estimado"><option value="">Sin estimar</option><option value="5">5 min</option><option value="15">15 min</option><option value="30">30 min</option><option value="60">1 hora</option><option value="120">2 horas</option><option value="240">Media jornada</option></select></label>
+          <label title="Con cuánta antelación te avisa (si la nota tiene hora)">Avisar <select id="eAntes" aria-label="Antelación del aviso"><option value="">Como en Ajustes</option><option value="0">A la hora</option><option value="5">5 min antes</option><option value="15">15 min antes</option><option value="30">30 min antes</option><option value="60">1 hora antes</option><option value="120">2 horas antes</option><option value="1440">1 día antes</option></select></label>
           <label>Se repite <select id="eRepite" aria-label="Se repite"><option value="">No</option><option value="diaria">Cada día</option><option value="laborables">De lunes a viernes</option><option value="semanal">Cada semana</option><option value="quincenal">Cada dos semanas</option><option value="mensual">Cada mes</option><option value="anual">Cada año</option></select></label></div></div>
         <div class="prop"><span data-i="sun"></span><span class="lbl">Ámbito</span><div class="val"><div class="segm" id="eAmbito"></div></div></div>
         <div class="prop"><span data-i="tag"></span><span class="lbl">Tipo</span><div class="val"><div class="segm" id="eTipo"></div></div></div>
@@ -1403,7 +1404,7 @@ body.con-foco #main{padding-top:calc(env(safe-area-inset-top) + 44px)}
   <select id="lbPadre" class="as-campo"></select>
   <input type="text" id="lbPila" class="as-campo" placeholder="Pila (opcional): Casa, Trabajo, Viajes…" list="lbPilas" autocapitalize="sentences"><datalist id="lbPilas"></datalist>
   <div class="org" id="lbUsoCaja"><label class="lb-et" for="lbUso">Qué guardas en ella</label>
-  <select id="lbUso" class="as-campo"><option value="">Automático</option><option value="tareas">Cosas que hacer: entra en tu organización</option><option value="proyecto">Proyecto en orden: solo se ve la siguiente tarea</option><option value="consulta">Cosas para consultar: tarjetas, recetas, documentos…</option></select>
+  <select id="lbUso" class="as-campo"><option value="">Automático</option><option value="tareas">Cosas que hacer: entra en tu organización</option><option value="proyecto">Proyecto en orden: solo se ve la siguiente tarea</option><option value="tarjetas">Tarjetas de visita: un almacén, fuera de Hoy y de los filtros</option><option value="consulta">Cosas para consultar: tarjetas, recetas, documentos…</option></select>
   <p class="as-ayuda" id="lbUsoAyuda"></p></div>
   <label class="lb-et">Imagen</label>
   <div class="lb-iconos" id="lbIconos"></div>
@@ -1583,6 +1584,6 @@ body.con-foco #main{padding-top:calc(env(safe-area-inset-top) + 44px)}
 
 <script src="arranque.js"></script>
 <script src="servidor.js"></script>
-<script src="app.js?v=0.68.1"></script>
+<script src="app.js?v=0.69"></script>
 </body>
 </html>

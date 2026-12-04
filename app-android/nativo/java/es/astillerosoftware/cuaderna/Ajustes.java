@@ -63,6 +63,17 @@ final class Ajustes {
             NotificationChannel f = new NotificationChannel(CANAL_FUERA, "Al bajar del coche", NotificationManager.IMPORTANCE_DEFAULT);
             f.setDescription("Te recuerda lo que tienes pendiente fuera al desconectarte del coche");
             nm.createNotificationChannel(f);
+            // Avisos de las notas con sonidos marineros (un canal por sonido: en Android el sonido va con el canal)
+            android.media.AudioAttributes aa = new android.media.AudioAttributes.Builder()
+                .setUsage(android.media.AudioAttributes.USAGE_NOTIFICATION).setContentType(android.media.AudioAttributes.CONTENT_TYPE_SONIFICATION).build();
+            String[][] sonidos = {{"campana", "Campana de barco"}, {"silbato", "Silbato de contramaestre"}, {"sirena", "Sirena de niebla"}, {"sonar", "Sonar"}, {"boya", "Boya"}};
+            for (String[] so : sonidos) {
+                NotificationChannel s = new NotificationChannel("aviso_" + so[0], "Avisos de notas · " + so[1], NotificationManager.IMPORTANCE_HIGH);
+                s.setDescription("Avisos de tus notas con fecha y hora, con el sonido «" + so[1] + "»");
+                s.setSound(android.net.Uri.parse("android.resource://" + ctx.getPackageName() + "/raw/aviso_" + so[0]), aa);
+                s.enableVibration(true);
+                nm.createNotificationChannel(s);
+            }
         }
         return nm;
     }

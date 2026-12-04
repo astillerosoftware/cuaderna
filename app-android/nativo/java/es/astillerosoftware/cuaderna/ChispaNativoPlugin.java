@@ -186,6 +186,8 @@ public class ChispaNativoPlugin extends Plugin {
         r.put("cocheNombre", p.getString(Ajustes.COCHE_NOMBRE, ""));
         r.put("enCoche", Ajustes.enCoche(getContext()));
         r.put("avisoFuera", true);
+        Ajustes.gestor(getContext());   // crea los canales de los avisos con sonido
+        r.put("sonidosAvisos", true);
         r.put("permisoLlamadas", permiso("llamadas"));
         r.put("permisoBluetooth", permiso("bluetooth"));
         r.put("permisoContactos", permiso("contactos"));
