@@ -389,6 +389,7 @@ textarea.crece{resize:none;overflow:hidden;display:block;white-space:pre-wrap;wo
 .segm .opc.on{background:var(--surface);color:var(--text);box-shadow:0 1px 3px rgba(43,29,20,.12)}
 details.e-mas{border-top:1px solid var(--line);padding-top:4px}details.e-mas>summary{list-style:none;cursor:pointer;display:flex;align-items:center;gap:10px;padding:12px 2px;color:var(--muted);font-size:14.5px}details.e-mas>summary::-webkit-details-marker{display:none}details.e-mas>summary svg{width:18px;height:18px}details.e-mas>summary::after{content:"Mostrar";margin-left:auto;font-size:13px;text-decoration:underline}details.e-mas[open]>summary::after{content:"Ocultar"}
 .atajos{display:flex;gap:6px;flex-wrap:wrap;width:100%}
+.avisar{display:flex;gap:6px;flex-wrap:wrap;align-items:center;width:100%;margin-top:4px;padding-top:8px;border-top:1px dashed var(--line)}.avisar .av-lbl{display:inline-flex;align-items:center;gap:6px;color:var(--muted);font-size:13.5px;margin-right:2px}.avisar .av-lbl svg{width:16px;height:16px}.avisar .opc small{opacity:.7;font-size:11px;margin-left:3px}
 .f-res{width:100%;display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:2px}
 .f-res .cuando{flex:1;min-width:0;font-weight:600;color:var(--text)}.f-res .cuando small{display:block;font-weight:400;color:var(--muted);font-size:13px}
 .f-res .vacia{flex:1;color:var(--muted)}
@@ -1318,12 +1319,12 @@ body.con-foco #main{padding-top:calc(env(safe-area-inset-top) + 44px)}
         <div class="prop"><span data-i="cal"></span><span class="lbl">Fecha y hora</span><div class="val">
           <div class="f-res" id="eFechaRes"></div>
           <input type="date" id="eFecha" aria-label="Fecha"><input type="time" id="eHora" aria-label="Hora (opcional)">
-          <div class="atajos"><button class="opc" data-f="0">Hoy</button><button class="opc" data-f="1">Mañana</button><button class="opc" data-f="7">En una semana</button><button class="opc org" id="eAlgun" type="button" title="Sin fecha y fuera de Hoy, hasta que decidas hacerlo">Algún día</button></div></div></div>
-        <div class="prop"><span data-i="repetir"></span><span class="lbl">Empieza, aviso, repetición y tiempo</span><div class="val f-extra">
+          <div class="atajos"><button class="opc" data-f="0">Hoy</button><button class="opc" data-f="1">Mañana</button><button class="opc" data-f="7">En una semana</button><button class="opc org" id="eAlgun" type="button" title="Sin fecha y fuera de Hoy, hasta que decidas hacerlo">Algún día</button></div>
+          <div class="avisar oculto" id="eAvisar"></div><input type="hidden" id="eAntes"></div></div>
+        <div class="prop"><span data-i="repetir"></span><span class="lbl">Empieza, repetición y tiempo</span><div class="val f-extra">
           <label title="Hasta ese día la tarea no sale en Hoy, Por hacer ni el Tablero">Empieza <input type="date" id="eInicio" aria-label="Fecha de inicio"></label>
           <label title="Cuánto te llevará: luego puedes buscar lo que cabe en un rato corto">Tiempo <select id="eDuracion" aria-label="Tiempo estimado"><option value="">Sin estimar</option><option value="5">5 min</option><option value="15">15 min</option><option value="30">30 min</option><option value="60">1 hora</option><option value="120">2 horas</option><option value="240">Media jornada</option></select></label>
-          <label title="Con cuánta antelación te avisa (si la nota tiene hora)">Avisar <select id="eAntes" aria-label="Antelación del aviso"><option value="">Como en Ajustes</option><option value="0">A la hora</option><option value="5">5 min antes</option><option value="15">15 min antes</option><option value="30">30 min antes</option><option value="60">1 hora antes</option><option value="120">2 horas antes</option><option value="1440">1 día antes</option></select></label>
-          <label>Se repite <select id="eRepite" aria-label="Se repite"><option value="">No</option><option value="diaria">Cada día</option><option value="laborables">De lunes a viernes</option><option value="semanal">Cada semana</option><option value="quincenal">Cada dos semanas</option><option value="mensual">Cada mes</option><option value="anual">Cada año</option></select></label></div></div>
+                    <label>Se repite <select id="eRepite" aria-label="Se repite"><option value="">No</option><option value="diaria">Cada día</option><option value="laborables">De lunes a viernes</option><option value="semanal">Cada semana</option><option value="quincenal">Cada dos semanas</option><option value="mensual">Cada mes</option><option value="anual">Cada año</option></select></label></div></div>
         <div class="prop"><span data-i="sun"></span><span class="lbl">Ámbito</span><div class="val"><div class="segm" id="eAmbito"></div></div></div>
         <div class="prop"><span data-i="tag"></span><span class="lbl">Tipo</span><div class="val"><div class="segm" id="eTipo"></div></div></div>
         <div class="prop"><span data-i="carpeta"></span><span class="lbl">Libreta</span><div class="val">
@@ -1584,6 +1585,6 @@ body.con-foco #main{padding-top:calc(env(safe-area-inset-top) + 44px)}
 
 <script src="arranque.js"></script>
 <script src="servidor.js"></script>
-<script src="app.js?v=0.69.1"></script>
+<script src="app.js?v=0.69.2"></script>
 </body>
 </html>
