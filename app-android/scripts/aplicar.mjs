@@ -33,7 +33,6 @@ const permisos = [
   "android.permission.MODIFY_AUDIO_SETTINGS",
   "android.permission.CAMERA",
   "android.permission.ACCESS_COARSE_LOCATION",
-  "android.permission.ACCESS_FINE_LOCATION",
   "android.permission.POST_NOTIFICATIONS",
   "android.permission.SCHEDULE_EXACT_ALARM",
   "android.permission.RECEIVE_BOOT_COMPLETED",
