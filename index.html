@@ -1126,6 +1126,7 @@ body::before{content:"";position:fixed;left:0;right:0;top:0;height:env(safe-area
 body.con-foco #main{padding-top:calc(env(safe-area-inset-top) + 44px)}
 
 .vac-2min{display:flex;align-items:center;gap:10px;padding:10px 12px;border-radius:14px;background:var(--spark-soft);border:1px solid color-mix(in srgb,var(--spark) 35%,var(--line));margin:4px 0 2px}
+#ePasarSug{margin:0 0 10px}#ePasarSug .wa-x{flex:none}.conectar-hoy{margin:0 0 12px}
 .vac-2min>svg{width:20px;height:20px;color:var(--spark-text);flex:none}.vac-2min span{flex:1;font-size:14px;line-height:1.35}.vac-2min .btn{height:40px;padding:0 14px;flex:none}
 </style>
 </head>
@@ -1282,6 +1283,7 @@ body.con-foco #main{padding-top:calc(env(safe-area-inset-top) + 44px)}
   </div>
   <div class="ecuerpo">
     <div class="hinfo" id="eInfo"></div>
+    <div class="vac-2min oculto" id="ePasarSug"></div>
     <section class="esec">
       <h4>Título</h4>
       <div class="efield"><textarea id="eTitulo" rows="1" placeholder="Ponle un título para encontrarla fácil" autocomplete="off" enterkeyhint="next" aria-label="Título"></textarea></div>
@@ -1594,6 +1596,6 @@ body.con-foco #main{padding-top:calc(env(safe-area-inset-top) + 44px)}
 
 <script src="arranque.js"></script>
 <script src="servidor.js"></script>
-<script src="app.js?v=0.70"></script>
+<script src="app.js?v=0.70.1"></script>
 </body>
 </html>
