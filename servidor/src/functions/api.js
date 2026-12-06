@@ -387,7 +387,10 @@ const rutas = {
     if (u.dia === hoy() && (u.vozSegHoy || 0) >= limites(u, yo).voz * 60) return [{error: "Has llegado al límite de voz de hoy", limite: "voz", plan: planDe(u, yo)}, 429];
     const audio = Buffer.from(await request.arrayBuffer());
     if (audio.length > 8 * 1024 * 1024) return [{error: "Audio demasiado largo"}, 413];
-    const url = `https://${process.env.SPEECH_REGION}.stt.speech.microsoft.com/speech/recognition/conversation/cognitiveservices/v1?language=es-ES&format=simple`;
+    // El español de cada país (lo manda la app según el país de la persona); cualquier otra cosa, español de España
+    const pedido = String(request.query?.get?.("idioma") || "");
+    const idioma = /^es-(ES|MX|AR|CO|CL|PE|VE|EC|GT|CU|BO|DO|HN|PY|SV|NI|CR|PA|UY|PR|US|GQ)$/.test(pedido) ? pedido : "es-ES";
+    const url = `https://${process.env.SPEECH_REGION}.stt.speech.microsoft.com/speech/recognition/conversation/cognitiveservices/v1?language=${idioma}&format=simple`;
     const r = await fetch(url, {method: "POST", headers: {"Ocp-Apim-Subscription-Key": process.env.SPEECH_CLAVE, "Content-Type": "audio/wav; codecs=audio/pcm; samplerate=16000", "Accept": "application/json"}, body: audio});
     const texto = await r.text();
     if (r.ok) await contar(u, "voz", Math.round(Math.max(0, audio.length - 44) / 32000));
