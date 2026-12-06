@@ -442,6 +442,7 @@ details.e-mas{border-top:1px solid var(--line);padding-top:4px}details.e-mas>sum
 .hoja.mini p{color:var(--muted);margin:0 0 14px}
 .play-pasos{margin:0 0 6px;padding-left:22px;display:grid;gap:8px;color:var(--muted);font-size:15px}.play-pasos b{color:var(--text)}
 .play-local{display:flex;gap:10px;align-items:flex-start;padding:12px 14px;border-radius:14px;background:var(--danger-soft);color:var(--text);margin:0 0 14px;font-size:15px}.play-local>svg{width:20px;height:20px;color:var(--danger);flex:none;margin-top:2px}.play-local .btn{margin-top:10px}
+#valSalir{display:flex;margin-top:10px}#hValorar .play-local{margin-top:14px}
 .hoja.mini input,.hoja.mini textarea{width:100%;min-height:50px;border-radius:15px;border:1px solid var(--line);background:var(--bg);padding:12px 16px;font-size:18px;line-height:1.35;font-family:var(--body);color:var(--text);outline:0}
 
 /* ===== Estadísticas y ajustes ===== */
@@ -1351,6 +1352,14 @@ body.con-foco #main{padding-top:calc(env(safe-area-inset-top) + 44px)}
 </div>
 
 <!-- Paso de la APK de la web a Google Play -->
+<div class="hoja mini" id="hValorar" role="dialog" aria-label="Valora Cuaderna en Google Play">
+  <div class="asa"></div>
+  <h3><span data-i="estrella"></span><span id="valTit">¿Te está siendo útil Cuaderna?</span></h3>
+  <p id="valTxt">Somos un equipo pequeño y tu opinión en Google Play nos ayuda muchísimo a que la conozca más gente. Te lleva un minuto.</p>
+  <div class="hpie"><button class="btn" id="valAbrir">Dejar mi opinión en Google Play</button></div>
+  <div class="play-local" id="valPrueba"><span data-i="alerta"></span><div><b>¿Participaste en la prueba?</b> Google no deja opinar en público a quien sigue apuntado. Toca «Salir de la prueba» y, en la página que se abre, <b>«Abandonar el programa»</b>. Después ya podrás valorarla.<span id="valLocal" hidden> Antes, conecta tu cuenta: ahora tus notas están solo en este móvil.</span><button class="btn sec" id="valSalir">Salir de la prueba</button></div></div>
+  <div class="hpie"><button class="btn sec" id="valNunca">No volver a preguntar</button><div class="esp"></div><button class="btn sec" id="valLuego">Ahora no</button></div>
+</div>
 <div class="hoja mini" id="hPlay" role="dialog" aria-label="Cámbiate a la versión de Google Play">
   <div class="asa"></div>
   <h3><span data-i="movil"></span>Cámbiate a Google Play</h3>
@@ -1585,6 +1594,6 @@ body.con-foco #main{padding-top:calc(env(safe-area-inset-top) + 44px)}
 
 <script src="arranque.js"></script>
 <script src="servidor.js"></script>
-<script src="app.js?v=0.69.2"></script>
+<script src="app.js?v=0.69.3"></script>
 </body>
 </html>
