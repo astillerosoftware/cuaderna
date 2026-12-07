@@ -484,6 +484,23 @@ const rutas = {
     await t.updateEntity({partitionKey: "u", rowKey: u.rowKey, estado: e.estado, cambiado: new Date().toISOString()}, "Merge");
     return {ok: true};
   },
+  // Dar de baja a una persona cuando lo pide: borra su ficha, sus entregas de mensajes y sus sugerencias.
+  // Sus notas no se tocan (están en su propia nube). Si vuelve a entrar, empieza como una cuenta nueva.
+  async "POST admin/baja"(request, yo){
+    soloAdmin(yo);
+    const e = await request.json(), id = String(e.id || "");
+    if (!/^[A-Za-z0-9_.:-]{1,128}$/.test(id)) return [{error: "No válido"}, 400];
+    const t = await tabla("usuarios"); const u = await leer(t, "u", id);
+    if (!u) return [{error: "No existe"}, 404];
+    if (esAdmin(u.email, u.rowKey)) return [{error: "No se puede dar de baja a un administrador"}, 400];
+    if (plusPagado(u)) return [{error: `Tiene Plus pagado hasta el ${String(u.plusHasta).slice(0, 10)}: tiene que cancelarlo antes en Google Play`}, 400];
+    const te = await tabla("entregas"), ts = await tabla("sugerencias"), email = String(u.email || "").toLowerCase();
+    let entregas = 0, sugerencias = 0;
+    for await (const x of te.listEntities({queryOptions: {filter: `RowKey eq '${id}'`}})){ await te.deleteEntity(x.partitionKey, x.rowKey); entregas++; }
+    if (email) for await (const x of ts.listEntities()) if (String(x.email || "").toLowerCase() === email){ await ts.deleteEntity(x.partitionKey, x.rowKey); sugerencias++; }
+    await t.deleteEntity("u", id);
+    return {ok: true, entregas, sugerencias};
+  },
   async "POST admin/plan"(request, yo){
     soloAdmin(yo);
     const e = await request.json();
