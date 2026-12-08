@@ -33,7 +33,6 @@ const permisos = [
   "android.permission.MODIFY_AUDIO_SETTINGS",
   "android.permission.CAMERA",
   "android.permission.ACCESS_COARSE_LOCATION",
-  "android.permission.ACCESS_FINE_LOCATION",
   "android.permission.POST_NOTIFICATIONS",
   "android.permission.SCHEDULE_EXACT_ALARM",
   "android.permission.RECEIVE_BOOT_COMPLETED",
@@ -97,6 +96,8 @@ cambiar(gradle, g => {
     }
     buildTypes {`);
   g = g.replace(/buildTypes\s*\{\s*release\s*\{/, m0 => m0 + "\n            signingConfig = signingConfigs.release");
+  // Google Play Billing, para contratar Cuaderna Plus desde la app
+  g = g.replace(/dependencies\s*\{/, m0 => m0 + '\n    implementation "com.android.billingclient:billing:8.0.0"');
   return g;
 });
 
