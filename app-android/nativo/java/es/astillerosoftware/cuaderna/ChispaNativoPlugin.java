@@ -196,8 +196,8 @@ public class ChispaNativoPlugin extends Plugin {
     @PluginMethod
     public void guardarAjustes(PluginCall call) {
         SharedPreferences.Editor e = Ajustes.prefs(getContext()).edit();
-        if (call.hasOption("llamadas")) e.putBoolean(Ajustes.LLAMADAS, Boolean.TRUE.equals(call.getBoolean("llamadas")));
-        if (call.hasOption("cocheDir")) {
+        if (call.getData().has("llamadas")) e.putBoolean(Ajustes.LLAMADAS, Boolean.TRUE.equals(call.getBoolean("llamadas")));
+        if (call.getData().has("cocheDir")) {
             String dir = call.getString("cocheDir", "");
             e.putString(Ajustes.COCHE_DIR, dir);
             e.putString(Ajustes.COCHE_NOMBRE, call.getString("cocheNombre", ""));
@@ -446,10 +446,10 @@ public class ChispaNativoPlugin extends Plugin {
     public void suenos(PluginCall call) {
         SharedPreferences p = Ajustes.prefs(getContext());
         SharedPreferences.Editor e = p.edit();
-        if (call.hasOption("activo")) e.putBoolean(Suenos.P_ACTIVO, Boolean.TRUE.equals(call.getBoolean("activo")));
-        if (call.hasOption("minutos")) e.putInt(Suenos.P_MINUTOS, Math.max(0, Math.min(120, call.getInt("minutos", 15))));
-        if (call.hasOption("respaldo")) e.putString(Suenos.P_RESPALDO, call.getString("respaldo", ""));
-        if (call.hasOption("soloFija")) e.putBoolean(Suenos.P_SOLO_FIJA, Boolean.TRUE.equals(call.getBoolean("soloFija")));
+        if (call.getData().has("activo")) e.putBoolean(Suenos.P_ACTIVO, Boolean.TRUE.equals(call.getBoolean("activo")));
+        if (call.getData().has("minutos")) e.putInt(Suenos.P_MINUTOS, Math.max(0, Math.min(120, call.getInt("minutos", 15))));
+        if (call.getData().has("respaldo")) e.putString(Suenos.P_RESPALDO, call.getString("respaldo", ""));
+        if (call.getData().has("soloFija")) e.putBoolean(Suenos.P_SOLO_FIJA, Boolean.TRUE.equals(call.getBoolean("soloFija")));
         e.commit();
         Suenos.programar(getContext());
         JSObject r = new JSObject();
