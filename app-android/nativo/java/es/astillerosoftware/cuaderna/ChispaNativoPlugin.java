@@ -41,8 +41,7 @@ import java.util.ArrayList;
     name = "ChispaNativo",
     permissions = {
         @Permission(alias = "llamadas", strings = {Manifest.permission.READ_PHONE_STATE, Manifest.permission.READ_CALL_LOG}),
-        @Permission(alias = "bluetooth", strings = {Manifest.permission.BLUETOOTH_CONNECT}),
-        @Permission(alias = "contactos", strings = {Manifest.permission.READ_CONTACTS})
+        @Permission(alias = "bluetooth", strings = {Manifest.permission.BLUETOOTH_CONNECT})
     }
 )
 public class ChispaNativoPlugin extends Plugin {
@@ -185,9 +184,12 @@ public class ChispaNativoPlugin extends Plugin {
         r.put("cocheDir", p.getString(Ajustes.COCHE_DIR, ""));
         r.put("cocheNombre", p.getString(Ajustes.COCHE_NOMBRE, ""));
         r.put("enCoche", Ajustes.enCoche(getContext()));
+        r.put("avisoFuera", true);
+        Ajustes.gestor(getContext());   // crea los canales de los avisos con sonido
+        r.put("sonidosAvisos", true);
         r.put("permisoLlamadas", permiso("llamadas"));
         r.put("permisoBluetooth", permiso("bluetooth"));
-        r.put("permisoContactos", permiso("contactos"));
+        r.put("permisoContactos", false);   // Cuaderna ya no lee la agenda: solo el selector de contactos del sistema
         call.resolve(r);
     }
 
@@ -279,6 +281,46 @@ public class ChispaNativoPlugin extends Plugin {
             call.reject("No se pudo abrir el enlace");
         }
     }
+
+    /** Guarda en el móvil lo pendiente «Fuera» (títulos y total) para avisar al bajar del coche. */
+    @PluginMethod
+    public void guardarFuera(PluginCall call) {
+        org.json.JSONObject o = new org.json.JSONObject();
+        try {
+            JSArray l = call.getArray("tareas", new JSArray());
+            org.json.JSONArray t = new org.json.JSONArray();
+            for (int i = 0; i < Math.min(l.length(), 6); i++) { String s = l.optString(i, ""); t.put(s.length() > 80 ? s.substring(0, 80) : s); }
+            o.put("tareas", t);
+            o.put("total", Math.max(0, call.getInt("total", t.length())));
+        } catch (Exception e) { call.reject("Datos no válidos"); return; }
+        Ajustes.prefs(getContext()).edit().putString(Ajustes.FUERA, o.toString()).apply();
+        call.resolve();
+    }
+
+    /** Muestra el aviso de «al bajar del coche» para probarlo. */
+    @PluginMethod
+    public void probarFuera(PluginCall call) {
+        JSObject r = new JSObject();
+        r.put("aviso", Ajustes.avisoFuera(getContext()));
+        call.resolve(r);
+    }
+
+    // ---------------------------------------------------------------- Cuaderna Plus (Google Play)
+
+    /** Planes de Plus con sus precios de Google Play. */
+    @PluginMethod
+    public void plusPlanes(PluginCall call) { Compras.planes(getContext(), call); }
+
+    /** Abre el pago de Google Play para un plan («token» de plusPlanes) y devuelve el justificante. */
+    @PluginMethod
+    public void plusComprar(PluginCall call) {
+        if (getActivity() == null) { call.reject("La app no está abierta"); return; }
+        Compras.comprar(getActivity(), call);
+    }
+
+    /** Suscripciones de Plus que ya tiene esta cuenta de Google Play. */
+    @PluginMethod
+    public void plusCompras(PluginCall call) { Compras.compras(getContext(), call); }
 
     // ---------------------------------------------------------------- resumen por correo
 
@@ -449,7 +491,7 @@ public class ChispaNativoPlugin extends Plugin {
         } catch (Exception e) {
             call.reject("No se pudo leer el contacto"); return;
         }
-        if (id != null && permiso("contactos")) {   // con permiso, también la empresa
+        if (false) {   // sin permiso de contactos: la empresa no se lee (el selector del sistema solo da nombre y teléfono)
             HashMap<String, String> emp = empresas(id);
             if (emp.containsKey(id)) r.put("empresa", emp.get(id));
         }
@@ -494,7 +536,7 @@ public class ChispaNativoPlugin extends Plugin {
     @PluginMethod
     public void telefonos(PluginCall call) {
         JSObject r = new JSObject();
-        if (!permiso("contactos")) { r.put("permiso", false); call.resolve(r); return; }
+        if (true) { r.put("permiso", false); call.resolve(r); return; }   // ya no se lee la agenda (política de contactos de Google Play)
         HashMap<String, String> buscados = new HashMap<>();
         try { JSArray l = call.getArray("nombres", new JSArray()); for (int k = 0; k < l.length(); k++) { String n = l.getString(k); buscados.put(sinTildes(n), n); } } catch (Exception ignorado) { }
         JSObject res = new JSObject();
@@ -513,7 +555,7 @@ public class ChispaNativoPlugin extends Plugin {
     /** Nombres (y empresa) de la agenda, para sugerirlos al escribir «Para quién». Solo se usan en el móvil. */
     @PluginMethod
     public void contactos(PluginCall call) {
-        if (!permiso("contactos")) { JSObject r = new JSObject(); r.put("permiso", false); r.put("contactos", new JSArray()); call.resolve(r); return; }
+        if (true) { JSObject r = new JSObject(); r.put("permiso", false); r.put("contactos", new JSArray()); call.resolve(r); return; }   // ya no se lee la agenda
         HashMap<String, String> emp = empresas(null);
         // teléfonos de cada contacto (para sugerir a quién pasar una nota o enviar un WhatsApp)
         HashMap<String, JSArray> tels = new HashMap<>();
