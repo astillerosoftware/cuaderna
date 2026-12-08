@@ -58,6 +58,7 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;paddin
 input,select,textarea{font:inherit;font-size:16px;color:var(--text)}
 :focus-visible{outline:2px solid var(--spark);outline-offset:2px;border-radius:10px}
 .oculto{display:none!important}
+html.pre #app.oculto{display:block!important}html.pre #main,html.pre #veloCap{visibility:hidden}html.pre #tabs button,html.pre #sideNav button{pointer-events:none}
 svg.i{width:20px;height:20px;flex:none;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 @media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
 
@@ -1264,7 +1265,8 @@ body.con-foco #main{padding-top:calc(env(safe-area-inset-top) + 44px)}
   </div>
 
   <div id="veloCap" aria-hidden="true"></div>
-  <nav id="tabs"></nav>
+  <!-- Los botones van ya escritos para que la barra salga al instante; app.js los vuelve a pintar al arrancar -->
+  <nav id="tabs"><button data-v="anotar" class="activo"><svg class="i " viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5c.7 4.3 2.7 6.3 7 7-4.3.7-6.3 2.7-7 7-.7-4.3-2.7-6.3-7-7 4.3-.7 6.3-2.7 7-7z"></path><path d="M19 3v3M17.5 4.5h3"></path></svg><span>Anotar</span></button><button data-v="hoy"><svg class="i " viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"></circle><path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M5.3 18.7l1.4-1.4M17.3 6.7l1.4-1.4"></path></svg><span>Hoy</span><span class="badge oculto">0</span></button><button data-v="notas"><svg class="i " viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4.5A1.5 1.5 0 0 1 6.5 3H19v16H6.5A1.5 1.5 0 0 0 5 20.5zM5 20.5A1.5 1.5 0 0 0 6.5 22H19"></path><path d="M9 7.5h6"></path></svg><span>Cuaderno</span></button><button data-v="ajustes"><svg class="i " viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"></path><circle cx="15" cy="7" r="2.2"></circle><circle cx="9" cy="17" r="2.2"></circle></svg><span>Más</span></button></nav>
 </div>
 
 <!-- Hoja de edición -->
@@ -1600,6 +1602,6 @@ body.con-foco #main{padding-top:calc(env(safe-area-inset-top) + 44px)}
 
 <script src="arranque.js"></script>
 <script src="servidor.js"></script>
-<script src="app.js?v=0.71"></script>
+<script src="app.js?v=0.71.1"></script>
 </body>
 </html>

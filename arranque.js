@@ -23,3 +23,7 @@
   caja.querySelector("#mNueva").onclick = e => { e.preventDefault(); if (enApp){ const ins = "https://cuaderna.astillerosoftware.es/bienvenida/#instalar"; Promise.resolve().then(() => Capacitor.Plugins.ChispaNativo.abrirUrl({url: ins})).catch(() => { location.href = ins; }); } else ir("nueva", destino); };
   const q = caja.querySelector("#mQuedar"); if (q) q.onclick = e => { e.preventDefault(); ir("quedar", location.href); };
 })();
+
+// Quien ya ha entrado alguna vez ve al instante la barra de abajo (y el menú lateral en el ordenador)
+// mientras Cuaderna arranca; el contenido sigue oculto hasta estar listo (app.js quita la clase «pre»).
+(() => { try { if (localStorage.getItem("chispa.token") || localStorage.getItem("chispa.local")) document.documentElement.classList.add("pre"); } catch(e){} })();
