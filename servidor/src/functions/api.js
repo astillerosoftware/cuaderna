@@ -6,8 +6,9 @@
 // - Cuenta, de forma anónima (solo totales por día), cómo se difunde Cuaderna: notas pasadas, abiertas, instalaciones…
 // Ajustes de la Function App: ADMIN_EMAIL, AOAI_ENDPOINT, AOAI_CLAVE, AOAI_DESPLIEGUE,
 // SPEECH_CLAVE, SPEECH_REGION, ORIGENES (opcional), MAX_IA_DIA (opcional), MAX_VOZ_MIN_DIA (opcional),
-// PLUS_EXIGIDO (1 = cobrar Plus), LIMITE_IA_FUNDADOR / LIMITE_VOZ_FUNDADOR / LIMITE_IA_BASICO / LIMITE_VOZ_BASICO (opcionales, por día),
-// GOOGLE_CLIENT_ID y GOOGLE_CLIENT_SECRET (para entrar con Google: el secreto solo vive aquí).
+// PLUS_EXIGIDO (1 = cobrar Plus), LIMITES_DIARIOS (0 = sin límites diarios mientras no se cobre Plus), AUTORIZAR_A_MANO (1 = las personas nuevas esperan a que el administrador las autorice), LIMITE_IA_FUNDADOR / LIMITE_VOZ_FUNDADOR / LIMITE_IA_BASICO / LIMITE_VOZ_BASICO (opcionales, por día),
+// GOOGLE_CLIENT_ID y GOOGLE_CLIENT_SECRET (para entrar con Google: el secreto solo vive aquí),
+// GOOGLE_PLAY_CUENTA (JSON de la cuenta de servicio con acceso a Play Console, tal cual o en base64: comprueba los pagos de Plus).
 const { app } = require("@azure/functions");
 const { TableClient } = require("@azure/data-tables");
 const crypto = require("crypto");
@@ -83,6 +84,59 @@ const G_REDIRECCIONES = lista(process.env.GOOGLE_REDIRECTS, ["https://cuaderna.a
 const MAX_VOZ = +process.env.MAX_VOZ_MIN_DIA || 60;
 const hayIA = () => !!(process.env.AOAI_ENDPOINT && process.env.AOAI_CLAVE);
 const hayVoz = () => !!(process.env.SPEECH_CLAVE && process.env.SPEECH_REGION);
+const HABLA = new Map();   // frases ya leídas (las preguntas del dictado guiado), para no pedirlas cada vez
+
+// ---------- Cuaderna Plus con Google Play ----------
+const PAQUETE = "es.astillerosoftware.cuaderna", PRODUCTO_PLUS = "cuaderna_plus";
+const RX_TOKEN_PLAY = /^[A-Za-z0-9._-]{20,700}$/;
+const ESTADOS_VALIDOS = ["SUBSCRIPTION_STATE_ACTIVE", "SUBSCRIPTION_STATE_IN_GRACE_PERIOD", "SUBSCRIPTION_STATE_CANCELED"];   // cancelada = pagada hasta su fecha
+const cuentaPlay = () => {
+  let v = (process.env.GOOGLE_PLAY_CUENTA || "").trim(); if (!v) return null;
+  if (!v.startsWith("{")){ try { v = Buffer.from(v, "base64").toString("utf8"); } catch(e){ return null; } }
+  try { const j = JSON.parse(v); return j.client_email && j.private_key ? j : null; } catch(e){ return null; }
+};
+// identificador anónimo de cada cuenta para Google Play (sin nombre ni correo): así se sabe de quién es cada pago
+const cuentaAnonima = id => crypto.createHash("sha256").update("cuaderna-plus:" + id).digest("hex").slice(0, 40);
+let accesoPlayCache = null;
+async function accesoPlay(){
+  if (accesoPlayCache && accesoPlayCache.hasta > Date.now() + 60e3) return accesoPlayCache.t;
+  const c = cuentaPlay(); if (!c) throw new Error("Falta GOOGLE_PLAY_CUENTA");
+  const b64 = o => Buffer.from(JSON.stringify(o)).toString("base64url"), ahora = Math.floor(Date.now() / 1000);
+  const firmado = b64({alg: "RS256", typ: "JWT"}) + "." + b64({iss: c.client_email, scope: "https://www.googleapis.com/auth/androidpublisher", aud: "https://oauth2.googleapis.com/token", iat: ahora, exp: ahora + 3600});
+  const jwt = firmado + "." + crypto.createSign("RSA-SHA256").update(firmado).sign(c.private_key, "base64url");
+  const r = await fetch("https://oauth2.googleapis.com/token", {method: "POST", headers: {"Content-Type": "application/x-www-form-urlencoded"},
+    body: new URLSearchParams({grant_type: "urn:ietf:params:oauth:grant-type:jwt-bearer", assertion: jwt}), signal: AbortSignal.timeout(15000)});
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok || !j.access_token) throw new Error("Google no acepta la cuenta de servicio de Play");
+  accesoPlayCache = {t: j.access_token, hasta: Date.now() + (j.expires_in || 3600) * 1000};
+  return j.access_token;
+}
+const API_PLAY = `https://androidpublisher.googleapis.com/androidpublisher/v3/applications/${PAQUETE}/purchases`;
+// Pregunta a Google Play por la suscripción («token», o la última guardada) y actualiza la cuenta. Devuelve {ok} o {error, codigo}.
+async function revisarPlus(u, token){
+  token = token || u.plusToken; if (!token) return {error: "Sin suscripción"};
+  const acceso = await accesoPlay();
+  const r = await fetch(`${API_PLAY}/subscriptionsv2/tokens/${encodeURIComponent(token)}`, {headers: {Authorization: "Bearer " + acceso}, signal: AbortSignal.timeout(15000)});
+  const t = await tabla("usuarios"), ahora = new Date().toISOString();
+  if (r.status === 404 || r.status === 410 || r.status === 400){
+    if (token === u.plusToken){ u.plusHasta = ""; u.plusRevisado = ahora; await t.updateEntity({partitionKey: "u", rowKey: u.rowKey, plusHasta: "", plusRevisado: ahora}, "Merge"); }
+    return {error: "Google Play no reconoce esta suscripción", codigo: 400};
+  }
+  if (!r.ok) return {error: `Google Play no contesta (${r.status}). Inténtalo en un rato`, codigo: 502};
+  const s = await r.json();
+  const item = (s.lineItems || []).find(x => x.productId === PRODUCTO_PLUS);
+  if (!item) return {error: "Esa suscripción no es de Cuaderna Plus", codigo: 400};
+  const dueno = s.externalAccountIdentifiers?.obfuscatedExternalAccountId;
+  if (dueno && dueno !== cuentaAnonima(u.rowKey)) return {error: "Esta suscripción se contrató con otra cuenta de Cuaderna", codigo: 409};
+  const vale = ESTADOS_VALIDOS.includes(s.subscriptionState) && Date.parse(item.expiryTime) > Date.now();
+  // Google devuelve el dinero si no se confirma la compra en 3 días: se confirma aquí, una vez comprobada
+  if (s.acknowledgementState === "ACKNOWLEDGEMENT_STATE_PENDING" && s.subscriptionState === "SUBSCRIPTION_STATE_ACTIVE"){
+    await fetch(`${API_PLAY}/subscriptions/${PRODUCTO_PLUS}/tokens/${encodeURIComponent(token)}:acknowledge`, {method: "POST", headers: {Authorization: "Bearer " + acceso, "Content-Type": "application/json"}, body: "{}", signal: AbortSignal.timeout(15000)}).catch(() => null);
+  }
+  Object.assign(u, {plusToken: token, plusHasta: vale ? item.expiryTime : "", plusBase: item.offerDetails?.basePlanId || "", plusRenueva: !!item.autoRenewingPlan?.autoRenewEnabled, plusRevisado: ahora, plusPrueba: !!s.testPurchase});
+  await t.updateEntity({partitionKey: "u", rowKey: u.rowKey, plusToken: u.plusToken, plusHasta: u.plusHasta, plusBase: u.plusBase, plusRenueva: u.plusRenueva, plusRevisado: ahora, plusPrueba: u.plusPrueba}, "Merge");
+  return vale ? {ok: true} : {error: s.subscriptionState === "SUBSCRIPTION_STATE_PENDING" ? "El pago está pendiente en Google Play: en cuanto se complete tendrás Plus" : "La suscripción ya no está activa", codigo: 402};
+}
 
 // ---------- tablas ----------
 const tablas = {};
@@ -182,22 +236,27 @@ async function usuarioDe(yo){
   let u = await leer(t, "u", yo.id);
   const ahora = new Date().toISOString();
   if (!u){
-    u = {partitionKey: "u", rowKey: yo.id, email: yo.email, nombre: yo.nombre, estado: esAdmin(yo.email, yo.id) ? "autorizado" : "pendiente", creado: ahora, ultimo: ahora, iaTotal: 0, vozSegTotal: 0};
+    u = {partitionKey: "u", rowKey: yo.id, email: yo.email, nombre: yo.nombre, estado: esAdmin(yo.email, yo.id) || !AUTORIZAR_A_MANO ? "autorizado" : "pendiente", creado: ahora, ultimo: ahora, iaTotal: 0, vozSegTotal: 0};
     await t.createEntity(u);
   } else if (Date.now() - new Date(u.ultimo).getTime() > 10 * 60e3 || u.email !== yo.email || (yo.nombre && u.nombre !== yo.nombre)){
     u.ultimo = ahora; u.email = yo.email; if (yo.nombre) u.nombre = yo.nombre;
-    if (esAdmin(yo.email, yo.id)) u.estado = "autorizado";
+    if (esAdmin(yo.email, yo.id) || (!AUTORIZAR_A_MANO && u.estado === "pendiente")) u.estado = "autorizado";
     await t.updateEntity(u, "Merge");
   }
   return u;
 }
 // Planes: «basico» (gratis), «plus» (de pago) y «fundador» (quienes probaron Cuaderna: todo gratis de por vida, con IA y voz limitadas al día).
-// Mientras PLUS_EXIGIDO no sea 1, todo el mundo tiene los límites generales.
+// Los límites diarios de IA y voz se aplican desde el lanzamiento, aunque Plus aún no se cobre (LIMITES_DIARIOS=0 los quita).
+// Las personas nuevas quedan autorizadas solas, con esos límites; el administrador puede bloquear a quien abuse.
+const LIMITES_ON = () => process.env.LIMITES_DIARIOS !== "0" || process.env.PLUS_EXIGIDO === "1";
+const AUTORIZAR_A_MANO = process.env.AUTORIZAR_A_MANO === "1";
 const PLANES = ["basico", "plus", "fundador"];
-const planDe = (u, yo) => esAdmin(yo.email, yo.id) ? "plus" : PLANES.includes(u.plan) ? u.plan : "basico";
+// Plus pagado en Google Play: plusHasta guarda hasta cuándo está pagado (el plan de base, p. ej. «fundador», no se toca)
+const plusPagado = u => !!u.plusHasta && Date.parse(u.plusHasta) > Date.now();
+const planDe = (u, yo) => esAdmin(yo.email, yo.id) || plusPagado(u) ? "plus" : PLANES.includes(u.plan) ? u.plan : "basico";
 function limites(u, yo){
   const plan = planDe(u, yo);
-  if (process.env.PLUS_EXIGIDO !== "1" || plan === "plus") return {ia: MAX_IA, voz: MAX_VOZ};
+  if (plan === "plus" || !LIMITES_ON()) return {ia: MAX_IA, voz: MAX_VOZ};
   if (plan === "fundador") return {ia: +process.env.LIMITE_IA_FUNDADOR || 30, voz: +process.env.LIMITE_VOZ_FUNDADOR || 15};
   return {ia: +process.env.LIMITE_IA_BASICO || 10, voz: +process.env.LIMITE_VOZ_BASICO || 5};
 }
@@ -214,13 +273,31 @@ async function contar(u, campo, cantidad){
 const rutas = {
   async "POST registro"(request, yo){
     const u = await usuarioDe(yo);
+    // si el Plus pagado ha llegado a su fecha, se pregunta a Google Play si se ha renovado (como mucho cada 6 horas)
+    if (u.plusToken && !plusPagado(u) && Date.now() - Date.parse(u.plusRevisado || 0) > 6 * 3600e3) await revisarPlus(u).catch(() => null);
     // Cuaderna Plus: PLUS_EXIGIDO=1 en la Function App activa el cobro; mientras no, todo el mundo tiene las funciones Plus
     const lim = limites(u, yo), esHoy = u.dia === hoy();
-    return {estado: u.estado, admin: esAdmin(yo.email, yo.id), ia: hayIA(), voz: hayVoz(), plan: planDe(u, yo), plusExigido: process.env.PLUS_EXIGIDO === "1",
+    return {estado: u.estado, admin: esAdmin(yo.email, yo.id), ia: hayIA(), voz: hayVoz(), plan: planDe(u, yo), plusExigido: process.env.PLUS_EXIGIDO === "1", limitesActivos: planDe(u, yo) !== "plus" && LIMITES_ON(),
+      fundador: u.plan === "fundador", plusPlay: !!cuentaPlay(), cuentaPlay: cuentaAnonima(u.rowKey), plusHasta: plusPagado(u) ? u.plusHasta : "", plusRenueva: !!u.plusRenueva, plusBase: u.plusBase || "",
       uso: {ia: esHoy ? u.iaHoy || 0 : 0, iaMax: lim.ia, vozMin: Math.round((esHoy ? u.vozSegHoy || 0 : 0) / 60), vozMax: lim.voz},
       mensajes: u.estado === "autorizado" ? await mensajesPara(u) : []};
   },
   // la app avisa de que el mensaje ya es una nota en su Cuaderna («recibida»), de cuándo la abre («leida») y de cuándo la marca como hecha («hecha»)
+  // Cuaderna Plus: la app manda el justificante de Google Play y aquí se comprueba con Google antes de dar Plus
+  async "POST plus/verificar"(request, yo){
+    let e = {}; try { e = JSON.parse((await request.text()).slice(0, 2000)); } catch(err){}
+    const token = String(e.token || "");
+    if (!RX_TOKEN_PLAY.test(token)) return [{error: "Justificante no válido"}, 400];
+    if (!cuentaPlay()) return [{error: "Plus todavía no se puede comprobar. Inténtalo más tarde"}, 503];
+    const u = await usuarioDe(yo);
+    // un justificante solo vale para una cuenta de Cuaderna
+    const tc = await tabla("compras"), clave = crypto.createHash("sha256").update(token).digest("hex").slice(0, 60), previo = await leer(tc, "t", clave);
+    if (previo && previo.usuario !== u.rowKey) return [{error: "Esta suscripción ya está unida a otra cuenta de Cuaderna"}, 409];
+    const r = await revisarPlus(u, token);
+    if (r.error) return [{error: r.error}, r.codigo || 400];
+    if (!previo) await tc.upsertEntity({partitionKey: "t", rowKey: clave, usuario: u.rowKey, creado: new Date().toISOString()});
+    return {plan: planDe(u, yo), plusHasta: plusPagado(u) ? u.plusHasta : "", plusRenueva: !!u.plusRenueva, plusBase: u.plusBase || ""};
+  },
   async "POST mensaje/estado"(request, yo){
     let e = {}; try { e = JSON.parse((await request.text()).slice(0, 600)); } catch(err){}
     const id = String(e.id || "");
@@ -310,11 +387,32 @@ const rutas = {
     if (u.dia === hoy() && (u.vozSegHoy || 0) >= limites(u, yo).voz * 60) return [{error: "Has llegado al límite de voz de hoy", limite: "voz", plan: planDe(u, yo)}, 429];
     const audio = Buffer.from(await request.arrayBuffer());
     if (audio.length > 8 * 1024 * 1024) return [{error: "Audio demasiado largo"}, 413];
-    const url = `https://${process.env.SPEECH_REGION}.stt.speech.microsoft.com/speech/recognition/conversation/cognitiveservices/v1?language=es-ES&format=simple`;
+    // El español de cada país (lo manda la app según el país de la persona); cualquier otra cosa, español de España
+    const pedido = String(request.query?.get?.("idioma") || "");
+    const idioma = /^es-(ES|MX|AR|CO|CL|PE|VE|EC|GT|CU|BO|DO|HN|PY|SV|NI|CR|PA|UY|PR|US|GQ)$/.test(pedido) ? pedido : "es-ES";
+    const url = `https://${process.env.SPEECH_REGION}.stt.speech.microsoft.com/speech/recognition/conversation/cognitiveservices/v1?language=${idioma}&format=simple`;
     const r = await fetch(url, {method: "POST", headers: {"Ocp-Apim-Subscription-Key": process.env.SPEECH_CLAVE, "Content-Type": "audio/wav; codecs=audio/pcm; samplerate=16000", "Accept": "application/json"}, body: audio});
     const texto = await r.text();
     if (r.ok) await contar(u, "voz", Math.round(Math.max(0, audio.length - 44) / 32000));
     return {crudo: texto, status: r.status};
+  },
+
+  // Dictado guiado: lee en voz alta una pregunta corta (Azure Speech, voz neuronal en español). Devuelve el MP3 en base64.
+  async "POST habla"(request, yo){
+    const u = await usuarioDe(yo);
+    if (u.estado !== "autorizado") return [{error: "Tu acceso aún no está autorizado"}, 403];
+    if (!hayVoz()) return [{error: "La voz no está configurada en el servidor"}, 503];
+    const {texto} = await request.json().catch(() => ({}));
+    const t = String(texto || "").replace(/[<>&"]/g, "").trim();
+    if (!t || t.length > 160) return [{error: "Texto no válido"}, 400];
+    if (HABLA.has(t)) return {mp3: HABLA.get(t)};
+    const ssml = `<speak version="1.0" xml:lang="es-ES"><voice name="es-ES-ElviraNeural"><prosody rate="+4%">${t}</prosody></voice></speak>`;
+    const r = await fetch(`https://${process.env.SPEECH_REGION}.tts.speech.microsoft.com/cognitiveservices/v1`, {method: "POST",
+      headers: {"Ocp-Apim-Subscription-Key": process.env.SPEECH_CLAVE, "Content-Type": "application/ssml+xml", "X-Microsoft-OutputFormat": "audio-24khz-48kbitrate-mono-mp3", "User-Agent": "Cuaderna"}, body: ssml});
+    if (!r.ok) return [{error: `Voz (${r.status})`}, 502];
+    const mp3 = Buffer.from(await r.arrayBuffer()).toString("base64");
+    if (HABLA.size < 200) HABLA.set(t, mp3);
+    return {mp3};
   },
 
   // Guarda una página web: título, descripción, imagen, texto y (si hay IA) un resumen
@@ -372,7 +470,7 @@ const rutas = {
   async "GET admin/usuarios"(request, yo){
     soloAdmin(yo);
     const t = await tabla("usuarios"), lista = [];
-    for await (const u of t.listEntities()) lista.push({id: u.rowKey, email: u.email, nombre: u.nombre, estado: u.estado, plan: PLANES.includes(u.plan) ? u.plan : "basico", creado: u.creado, ultimo: u.ultimo, iaHoy: u.dia === hoy() ? u.iaHoy || 0 : 0, iaTotal: u.iaTotal || 0, vozMinTotal: Math.round((u.vozSegTotal || 0) / 60)});
+    for await (const u of t.listEntities()) lista.push({id: u.rowKey, email: u.email, nombre: u.nombre, estado: u.estado, plan: PLANES.includes(u.plan) ? u.plan : "basico", creado: u.creado, ultimo: u.ultimo, iaHoy: u.dia === hoy() ? u.iaHoy || 0 : 0, iaTotal: u.iaTotal || 0, vozMinTotal: Math.round((u.vozSegTotal || 0) / 60), plusHasta: plusPagado(u) ? u.plusHasta : "", plusRenueva: !!u.plusRenueva});
     lista.sort((a, b) => (a.estado === "pendiente" ? 0 : 1) - (b.estado === "pendiente" ? 0 : 1) || String(b.creado).localeCompare(a.creado));
     return {usuarios: lista};
   },
@@ -385,6 +483,23 @@ const rutas = {
     if (esAdmin(u.email, u.rowKey)) return [{error: "No puedes cambiar el acceso de un administrador"}, 400];
     await t.updateEntity({partitionKey: "u", rowKey: u.rowKey, estado: e.estado, cambiado: new Date().toISOString()}, "Merge");
     return {ok: true};
+  },
+  // Dar de baja a una persona cuando lo pide: borra su ficha, sus entregas de mensajes y sus sugerencias.
+  // Sus notas no se tocan (están en su propia nube). Si vuelve a entrar, empieza como una cuenta nueva.
+  async "POST admin/baja"(request, yo){
+    soloAdmin(yo);
+    const e = await request.json(), id = String(e.id || "");
+    if (!/^[A-Za-z0-9_.:-]{1,128}$/.test(id)) return [{error: "No válido"}, 400];
+    const t = await tabla("usuarios"); const u = await leer(t, "u", id);
+    if (!u) return [{error: "No existe"}, 404];
+    if (esAdmin(u.email, u.rowKey)) return [{error: "No se puede dar de baja a un administrador"}, 400];
+    if (plusPagado(u)) return [{error: `Tiene Plus pagado hasta el ${String(u.plusHasta).slice(0, 10)}: tiene que cancelarlo antes en Google Play`}, 400];
+    const te = await tabla("entregas"), ts = await tabla("sugerencias"), email = String(u.email || "").toLowerCase();
+    let entregas = 0, sugerencias = 0;
+    for await (const x of te.listEntities({queryOptions: {filter: `RowKey eq '${id}'`}})){ await te.deleteEntity(x.partitionKey, x.rowKey); entregas++; }
+    if (email) for await (const x of ts.listEntities()) if (String(x.email || "").toLowerCase() === email){ await ts.deleteEntity(x.partitionKey, x.rowKey); sugerencias++; }
+    await t.deleteEntity("u", id);
+    return {ok: true, entregas, sugerencias};
   },
   async "POST admin/plan"(request, yo){
     soloAdmin(yo);

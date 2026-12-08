@@ -1,7 +1,7 @@
 // Cuaderna · Astillero Software. Código de la app (antes iba dentro de index.html).
 // Al publicar una versión: cambia VERSION aquí, el «?v=» de app.js en index.html y CACHE en sw.js.
 "use strict";
-const VERSION = "0.54.1";
+const VERSION = "0.71";
 let avisoVersion = false;
 /* ================= Iconos ================= */
 const ICONOS = {
@@ -64,6 +64,7 @@ const ICONOS = {
   wa: '<path d="M4.2 19.8l1.1-3.9A8.2 8.2 0 1 1 8.4 18.9z"/><path d="M9.2 8.4c-.4 1.9 1.6 5 4.4 5.9.7.2 1.3-.2 1.7-.8l-1.4-1.1-.9.6c-.9-.4-1.9-1.4-2.3-2.3l.6-.9-1.1-1.4c-.4.1-.9.4-1 0z"/>',
   tel: '<path d="M5 4h3.5l1.7 4.3-2.2 1.4a11 11 0 0 0 5.3 5.3l1.4-2.2L19 14.5V18a2 2 0 0 1-2.2 2A15.5 15.5 0 0 1 3 6.2 2 2 0 0 1 5 4z"/>',
   coche: '<path d="M4 16.5V12l2-5.2A2 2 0 0 1 7.9 5.5h8.2a2 2 0 0 1 1.9 1.3L20 12v4.5M3.5 12h17M4 16.5h16"/><circle cx="7.5" cy="16.5" r="1.8"/><circle cx="16.5" cy="16.5" r="1.8"/>',
+  unir: '<path d="M6 4v4a4 4 0 0 0 4 4h4a4 4 0 0 1 4 4v4M18 4v4a4 4 0 0 1-4 4"/><path d="M3 7l3-3 3 3M15 7l3-3 3 3"/>',
   deshacer: '<path d="M4 9.5h10.5a5 5 0 0 1 0 10H11M4 9.5l4-4M4 9.5l4 4"/>',
   compartir: '<path d="M12 15V3.5M7.5 8 12 3.5 16.5 8M5 12.5V19a1.5 1.5 0 0 0 1.5 1.5h11A1.5 1.5 0 0 0 19 19v-6.5"/>',
   mano: '<path d="M8 12.5V5.8a1.4 1.4 0 0 1 2.8 0V11M10.8 10.5V4.4a1.4 1.4 0 0 1 2.8 0v6.1M13.6 10.6V6a1.4 1.4 0 0 1 2.8 0v7.5a6.5 6.5 0 0 1-6.5 6.5h-.4a6 6 0 0 1-4.7-2.3l-1.9-2.5a1.4 1.4 0 0 1 2.1-1.8L8 15.2"/>',
@@ -81,6 +82,8 @@ const ICONOS = {
   carpeta: '<path d="M3.5 7.5A1.5 1.5 0 0 1 5 6h4l2 2.2h8A1.5 1.5 0 0 1 20.5 9.7V17.5A1.5 1.5 0 0 1 19 19H5a1.5 1.5 0 0 1-1.5-1.5z"/>',
   atras: '<path d="M14.5 5.5 8 12l6.5 6.5"/>',
   adelante: '<path d="M9.5 5.5 16 12l-6.5 6.5"/>',
+  repetir: '<path d="M17 2l3 3-3 3"/><path d="M4 11V9a4 4 0 0 1 4-4h12"/><path d="M7 22l-3-3 3-3"/><path d="M20 13v2a4 4 0 0 1-4 4H4"/>',
+  reloj2: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
   alarma: '<circle cx="12" cy="13" r="7.5"/><path d="M12 9.5V13l2.5 2M4.5 4.5l3 2.5M19.5 4.5l-3 2.5"/>',
   herramienta: '<path d="M14.5 5.5a4 4 0 0 0 4.9 4.9l-8.6 8.6a2 2 0 0 1-2.8-2.8l8.6-8.6a4 4 0 0 0-2.1-2.1z"/><path d="M15 4l1.5 2.5L19 8"/>',
   avion: '<path d="M10.5 13.5 4 11l1.5-1.5 7 1 4-4c1-1 2.7-1.2 3.3-.6s.4 2.3-.6 3.3l-4 4 1 7L15 21.5l-2.5-6.5"/><path d="M8 16.5l-2.5 2.5"/>',
@@ -150,12 +153,22 @@ function fechaRelativa(iso){
   return fechaCorta(iso);
 }
 const capital = s => s.charAt(0).toUpperCase() + s.slice(1);
+// Avisos en dos niveles:
+//  · discretos (guardado, borrado, hecho, archivado… con o sin «Deshacer»): una píldora pequeña arriba, que no tapa
+//    lo que estás haciendo ni bloquea toques; si llega otro, sustituye al anterior y el «Deshacer» sirve para el último
+//  · importantes (errores, avisos largos o con otra acción: «Actualizar», «Abrir»…): la tarjeta grande del centro
 function toast(t, icono = "check", ms = 2600, deshacer = null, etiqueta = "Deshacer"){
-  const el = $("#toast"); el.innerHTML = ic(icono) + `<span>${esc(t)}</span>` + (deshacer ? `<button class="deshacer">${esc(etiqueta)}</button>` : "");
-  el.classList.toggle("arriba", !!document.querySelector(".hoja.on, #cam:not(.oculto)"));
-  el.classList.toggle("con-accion", !!deshacer); el.classList.add("ver"); clearTimeout(toast.t);
+  const el = $("#toast");
+  const importante = icono === "alerta" || (deshacer && etiqueta !== "Deshacer") || ms >= 6000 || String(t).length > 90;
+  el.innerHTML = ic(icono) + `<span>${esc(t)}</span>` + (deshacer ? `<button class="deshacer">${esc(etiqueta)}</button>` : "");
+  el.classList.toggle("arriba", !importante || !!document.querySelector(".hoja.on, #cam:not(.oculto)"));
+  el.classList.toggle("discreto", !importante);
+  el.classList.toggle("con-accion", !!deshacer); clearTimeout(toast.t);
+  // reinicia la animación aunque ya estuviera a la vista: se nota que es un aviso nuevo
+  el.classList.remove("ver"); void el.offsetWidth; el.classList.add("ver");
   if (deshacer) el.querySelector(".deshacer").onclick = () => { el.classList.remove("ver", "con-accion"); deshacer(); };
-  toast.t = setTimeout(() => el.classList.remove("ver", "con-accion"), deshacer ? Math.max(ms, 5500) : ms);
+  const dura = importante ? (deshacer ? Math.max(ms, 5500) : ms) : (deshacer ? 4500 : Math.min(ms, 2000));
+  toast.t = setTimeout(() => el.classList.remove("ver", "con-accion"), dura);
 }
 function vibrar(ms = 60){ try { navigator.vibrate && navigator.vibrate(ms); } catch(e){} }
 function nuevoId(d){ return `${d.getFullYear()}${pad(d.getMonth()+1)}${pad(d.getDate())}-${pad(d.getHours())}${pad(d.getMinutes())}${pad(d.getSeconds())}-${Math.random().toString(36).slice(2,6)}`; }
@@ -603,7 +616,7 @@ async function guardarNotaLocal(n, nuevosAdjuntos = []){
   if (n.deEquipo && n.hecha && !n.deEquipo.hecha && apiBase()) api("mensaje/estado", {cuerpo: {id: n.deEquipo.id, e: "hecha"}}).then(() => { n.deEquipo.hecha = new Date().toISOString(); idb.poner(n); }).catch(() => {});
   if (n.recibida && n.hecha && !n.recibida.avisada) setTimeout(() => avisarAsignante(n), 5000);   // margen para «Deshacer»
 }
-addEventListener("online", () => { pintarEstado(); sincronizar(true, "pronto"); });
+addEventListener("online", () => { pintarEstado(); sincronizar(true, "pronto"); setTimeout(() => enviarSugerenciasPendientes?.(), 5000); });
 addEventListener("offline", pintarEstado);
 setInterval(() => { if (document.visibilityState === "visible") sincronizar(); }, 60000);   // sube lo pendiente; baja cambios cada 5 min
 
@@ -1310,7 +1323,7 @@ async function docDesdeFoto(blob){
   return {v: 1, objs: [{t: "img", id, x: 0, y: 0, w: im.w, h: im.h}], imgs: {[id]: im.src}};
 }
 
-$("#bLimpiar").onclick = () => { if (vacio() || confirm("¿Borrar esta nota sin guardarla y empezar otra?")){ if (rec){ descartarVoz = true; pararVoz(); } nuevoBorrador(); pintarBorrar(); } };
+$("#bLimpiar").onclick = () => { if (vacio() || confirm("¿Borrar esta nota sin guardarla y empezar otra?")){ if (guia) guiaCancelar(); if (rec){ descartarVoz = true; pararVoz(); } nuevoBorrador(); pintarBorrar(); } };
 // el botón «Borrar» solo aparece cuando hay algo escrito, dictado, dibujado o fotografiado
 function pintarBorrar(){ if (!borrador) return; const hay = !vacio(); $("#bLimpiar").classList.toggle("oculto", !hay); $("#campo").classList.toggle("con-borrar", hay); }
 setInterval(() => { if (document.visibilityState === "visible" && vista === "anotar") pintarBorrar(); }, 1500);
@@ -1346,7 +1359,7 @@ async function empezarVoz(){
       actx = new (window.AudioContext || window.webkitAudioContext)(); const an = actx.createAnalyser(); an.fftSize = 512;
       actx.createMediaStreamSource(stream).connect(an); const buf = new Uint8Array(an.fftSize); let k = 0;
       const paso = () => { an.getByteTimeDomainData(buf); let s = 0; for (const v of buf){ const x = (v - 128) / 128; s += x * x; }
-        const lvl = Math.min(1, Math.sqrt(s / buf.length) * 4); btn.style.setProperty("--lvl", lvl.toFixed(2));
+        const lvl = Math.min(1, Math.sqrt(s / buf.length) * 4); btn.style.setProperty("--lvl", lvl.toFixed(2)); nivelVoz = lvl;
         if (k++ % 3 === 0){ for (let i = 0; i < ondas.length - 1; i++) ondas[i].style.height = ondas[i+1].style.height || "6px"; ondas[ondas.length-1].style.height = (6 + lvl * 58) + "px"; }
         const s2 = Math.floor((Date.now() - t0) / 1000); $("#tiempo").textContent = `${Math.floor(s2/60)}:${pad(s2%60)}`;
         raf = requestAnimationFrame(paso); };
@@ -1354,8 +1367,8 @@ async function empezarVoz(){
     } catch(e){}
     const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
     $("#vivo").textContent = esMovil() ? (voz() ? "Te escucho. El texto aparecerá al guardar." : "Te escucho. Se guarda el audio.") : "Te escucho…";
-    if (disp.trans !== false && SR && !esMovil()){ try { sr = new SR(); sr.lang = "es-ES"; sr.continuous = true; sr.interimResults = true;
-      sr.onresult = e => { let parcial = ""; for (let i = e.resultIndex; i < e.results.length; i++){ if (e.results[i].isFinal) borrador.transcripcion = (borrador.transcripcion + " " + e.results[i][0].transcript).trim(); else parcial += e.results[i][0].transcript; }
+    if (disp.trans !== false && SR && !esMovil()){ try { sr = new SR(); sr.lang = idiomaVoz(); sr.continuous = true; sr.interimResults = true;
+      sr.onresult = e => { let parcial = ""; for (let i = e.resultIndex; i < e.results.length; i++){ if (e.results[i].isFinal){ borrador.transcripcion = (borrador.transcripcion + " " + e.results[i][0].transcript).trim(); if (guia?.escucha) guia.textos[guia.paso] = (guia.textos[guia.paso] + " " + e.results[i][0].transcript).trim(); } else parcial += e.results[i][0].transcript; }
         $("#vivo").textContent = (borrador.transcripcion + " " + parcial).trim() || "Te escucho…"; };
       sr.onerror = () => {}; sr.start(); } catch(e){ sr = null; } }
     $("#grab").classList.remove("oculto"); btn.classList.add("rec"); btn.innerHTML = ic("stop"); btn.setAttribute("aria-label", "Parar"); vibrar(40);
@@ -1366,7 +1379,176 @@ function pararVoz(){
   if (rec && rec.state !== "inactive") rec.stop();
   const b = $("#bMic"); b.classList.remove("rec"); b.innerHTML = ic("mic"); b.style.setProperty("--lvl", 0); b.setAttribute("aria-label", "Grabar voz");
 }
-$("#bMic").onclick = () => { tocado = true; rec ? pararVoz() : empezarVoz(); };
+$("#bMic").onclick = () => { tocado = true; if (guia) return guiaSiguiente(); if (rec) return pararVoz(); empezarGrabacion(); };
+
+
+/* ================= Dictado guiado (Plus): Cuaderna pregunta en voz alta y cada respuesta va a su sitio =================
+   El micrófono se abre solo mientras contestas: así, en Android, la pregunta suena por el altavoz o por el coche (con el micrófono
+   abierto el móvil pasa a «modo llamada» y el sonido se va al auricular). Cada respuesta se graba aparte y al final se juntan en un audio. */
+let guia = null, nivelVoz = 0, ctxGuia = null;
+const PREGUNTAS_GUIA = [
+  {t: "¿Asunto?", corta: "Asunto", silencio: 3000, max: 30000},
+  {t: "¿Detalles?", corta: "Detalles", silencio: 4000, max: 240000},
+  {t: "¿Tareas o fecha?", corta: "Tareas o fecha", silencio: 3000, max: 90000}];
+const guiadoActivo = () => !!config.dictadoGuiado && esPlus();
+const empezarGrabacion = () => guiadoActivo() ? empezarGuiado() : empezarVoz();
+function audioGuia(){
+  if (!ctxGuia || ctxGuia.state === "closed") ctxGuia = new (window.AudioContext || window.webkitAudioContext)();
+  if (ctxGuia.state === "suspended") ctxGuia.resume().catch(() => {});
+  return ctxGuia;
+}
+async function audioDeFrase(texto){
+  const k = "Habla/" + texto.replace(/[^\wáéíóúñ]+/gi, "-") + ".mp3";
+  let b = await idb.blob(k).catch(() => null);
+  if (!b && apiBase() && navigator.onLine && acceso?.estado === "autorizado"){
+    const j = await api("habla", {cuerpo: {texto}});
+    const bin = atob(j.mp3), u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i);
+    b = new Blob([u], {type: "audio/mpeg"}); await idb.ponerBlob(k, b).catch(() => {});
+  }
+  return b;
+}
+function precargarGuia(){ if (guiadoActivo()) for (const p of [...PREGUNTAS_GUIA.map(x => x.t), "Guardada."]) audioDeFrase(p).catch(() => {}); }
+// Suena un trozo de audio; se corta si tocas «Siguiente» (guia.saltar)
+function sonar(buf){
+  const ctx = audioGuia();
+  return new Promise(ok => { let hecho = false; const fin = () => { if (hecho) return; hecho = true; try { src.stop(); } catch(e){} if (guia) guia.saltar = null; ok(); };
+    const src = ctx.createBufferSource(); src.buffer = buf; src.connect(ctx.destination); src.onended = fin; src.start();
+    if (guia) guia.saltar = fin; setTimeout(fin, buf.duration * 1000 + 1500); });
+}
+function pitido(notas = [[660, .09], [880, .12]]){
+  try { const ctx = audioGuia(); let t = ctx.currentTime + .02;
+    for (const [f, d] of notas){ const o = ctx.createOscillator(), g = ctx.createGain(); o.frequency.value = f; g.gain.setValueAtTime(.0001, t); g.gain.exponentialRampToValueAtTime(.35, t + .02); g.gain.exponentialRampToValueAtTime(.0001, t + d);
+      o.connect(g).connect(ctx.destination); o.start(t); o.stop(t + d + .02); t += d + .03; }
+    return new Promise(ok => setTimeout(ok, notas.reduce((a, [, d]) => a + d + .03, 0) * 1000 + 60));
+  } catch(e){ return Promise.resolve(); }
+}
+async function hablar(texto){
+  try { const b = await audioDeFrase(texto); if (b){ const buf = await audioGuia().decodeAudioData(await b.arrayBuffer()); return await sonar(buf); } } catch(e){}
+  if (!esApp() && window.speechSynthesis){ try { await new Promise(ok => { const u = new SpeechSynthesisUtterance(texto); u.lang = "es-ES"; u.onend = u.onerror = ok; speechSynthesis.speak(u); setTimeout(ok, 4000); }); return; } catch(e){} }
+  await pitido([[520, .12], [520, .12]]);   // sin voz: dos pitidos y la pregunta en pantalla
+}
+function pintarGuia(){
+  let p = $("#guiaPanel");
+  if (!guia){ p?.remove(); return; }
+  if (!p){ p = document.createElement("div"); p.id = "guiaPanel"; p.className = "guia-panel"; p.setAttribute("aria-live", "polite"); $("#grab").prepend(p);
+    p.addEventListener("pointerdown", e => { const b = e.target.closest("[data-guia]"); if (!b) return; e.preventDefault(); b.dataset.guia === "fin" ? guiaTerminar() : guiaSiguiente(); }); }
+  const q = PREGUNTAS_GUIA[guia.paso] || PREGUNTAS_GUIA[0], ultima = guia.paso >= PREGUNTAS_GUIA.length - 1;
+  const estado = guia.hablando ? "Escucha la pregunta…" : guia.oido ? `Te escucho. Si callas ${q.silencio / 1000} segundos, paso a la siguiente.` : "Habla después del pitido…";
+  const html = `<div class="gp-pasos">${PREGUNTAS_GUIA.map((x, i) => `<span class="${i < guia.paso ? "hecho" : i === guia.paso ? "on" : ""}">${i + 1}. ${x.corta}</span>`).join("")}</div>
+    <p class="gp-preg">${esc(q.t)}</p><p class="gp-estado">${estado}</p>
+    <div class="gp-btns"><button type="button" class="btn sec" data-guia="sig">${ultima ? "Terminar" : "Siguiente"}</button>${ultima ? "" : `<button type="button" class="btn sec" data-guia="fin">Guardar ya</button>`}</div>`;
+  if (p.dataset.html !== html){ p.dataset.html = html; p.innerHTML = html; }
+}
+// Avanzar: durante la pregunta la corta; durante la respuesta, la da por terminada. Responde siempre al primer toque.
+function guiaSiguiente(){ if (!guia) return; vibrar(25); if (guia.saltar) return guia.saltar(); if (guia.avanzar) guia.avanzar(); }
+function guiaTerminar(){ if (!guia) return; guia.terminar = true; guiaSiguiente(); }
+function guiaCancelar(){ if (!guia) return; guia.cancelado = true; guia.terminar = true; guiaSiguiente(); }
+async function grabarRespuesta(q){
+  const stream = await navigator.mediaDevices.getUserMedia({audio: {echoCancellation: true, noiseSuppression: true, autoGainControl: true}});
+  const ctx = audioGuia(), an = ctx.createAnalyser(); an.fftSize = 1024;
+  const fuente = ctx.createMediaStreamSource(stream); fuente.connect(an);
+  const r = new MediaRecorder(stream), trozosR = []; r.ondataavailable = e => e.data.size && trozosR.push(e.data); r.start(250);
+  const ondas = [...document.querySelectorAll("#ondas i")], buf = new Uint8Array(an.fftSize), btn = $("#bMic");
+  await new Promise(ok => {
+    const empezo = Date.now(), niveles = []; let ultimaVoz = 0, seguidas = 0, fin = false, k = 0;
+    const acabar = () => { if (fin) return; fin = true; clearInterval(iv); if (guia) guia.avanzar = null; ok(); };
+    if (guia) guia.avanzar = acabar;
+    const iv = setInterval(() => {
+      if (!guia || guia.cancelado) return acabar();
+      an.getByteTimeDomainData(buf); let s2 = 0; for (const v of buf){ const x = (v - 128) / 128; s2 += x * x; }
+      const lvl = Math.min(1, Math.sqrt(s2 / buf.length) * 4); nivelVoz = lvl; btn.style.setProperty("--lvl", lvl.toFixed(2));
+      if (k++ % 2 === 0){ for (let i = 0; i < ondas.length - 1; i++) ondas[i].style.height = ondas[i+1].style.height || "6px"; if (ondas.length) ondas[ondas.length-1].style.height = (6 + lvl * 58) + "px"; }
+      const seg = Math.floor((Date.now() - guia.t0) / 1000); $("#tiempo").textContent = `${Math.floor(seg/60)}:${pad(seg%60)}`;
+      // ruido de fondo: el nivel bajo habitual de los últimos 4 segundos (percentil 25); la voz es lo que sobresale claramente
+      niveles.push(lvl); if (niveles.length > 40) niveles.shift();
+      const orden = [...niveles].sort((a, b) => a - b), piso = orden[Math.floor(orden.length * .25)] || 0;
+      const umbral = Math.max(.07, piso * 1.6 + .035), ahora = Date.now();
+      if (lvl > umbral){ if (++seguidas >= 2){ ultimaVoz = ahora; if (!guia.oido){ guia.oido = true; pintarGuia(); } } } else seguidas = 0;
+      if (guia.oido && ahora - ultimaVoz > q.silencio) return acabar();      // ha hablado y se ha callado
+      if (!guia.oido && ahora - empezo > 7000) return acabar();               // no ha dicho nada
+      if (ahora - empezo > q.max) return acabar();
+    }, 100);
+  });
+  const blob = await new Promise(ok => { r.onstop = () => ok(new Blob(trozosR, {type: r.mimeType || trozosR[0]?.type || "audio/webm"})); try { r.stop(); } catch(e){ ok(new Blob(trozosR)); } });
+  stream.getTracks().forEach(t => t.stop()); try { fuente.disconnect(); } catch(e){}
+  btn.style.setProperty("--lvl", 0);
+  return blob;
+}
+// Junta las respuestas en un solo audio (WAV 16 kHz) y apunta dónde empieza y acaba cada una
+async function juntarRespuestas(blobs){
+  const sr = 16000, partes = [], cortes = []; let pos = 0;
+  for (const b of blobs){
+    let datos = new Float32Array(0);
+    try { const buf = await audioGuia().decodeAudioData(await b.arrayBuffer()); const off = new OfflineAudioContext(1, Math.max(1, Math.ceil(buf.duration * sr)), sr);
+      const src = off.createBufferSource(); src.buffer = buf; src.connect(off.destination); src.start(); datos = (await off.startRendering()).getChannelData(0); } catch(e){}
+    cortes.push([+(pos / sr).toFixed(2), +((pos + datos.length) / sr).toFixed(2)]); partes.push(datos); pos += datos.length + sr * .3;
+  }
+  const total = new Float32Array(Math.max(1, pos)); let o = 0; for (const d of partes){ total.set(d, o); o += d.length + sr * .3; }
+  return {wav: wavPCM(total, sr), cortes, seg: Math.round(pos / sr)};
+}
+// Antes de la primera pregunta: un instante de sonido casi inaudible para que el altavoz o el Bluetooth del coche se activen
+// (si no, se comen el principio y «¿Asunto?», que es muy corta, no se oye), un pitido de aviso y una pausa.
+async function despertarSonido(){
+  try { const ctx = audioGuia(), o = ctx.createOscillator(), g = ctx.createGain(); o.frequency.value = 200; g.gain.value = .002;
+    o.connect(g).connect(ctx.destination); o.start(); await new Promise(ok => setTimeout(ok, 900)); o.stop(); } catch(e){}
+  await pitido([[880, .1]]);
+  await new Promise(ok => setTimeout(ok, 700));
+}
+async function empezarGuiado(){
+  if (guia || rec) return;
+  audioGuia();   // se crea con el toque, para que Android deje sonar las preguntas
+  if (!voz()){ toast("El dictado guiado necesita pasar la voz a texto: conecta tu cuenta. De momento, grabo normal", "mic", 5000); return empezarVoz(); }
+  try { (await navigator.mediaDevices.getUserMedia({audio: true})).getTracks().forEach(t => t.stop()); }
+  catch(e){ toast("No puedo usar el micrófono. Revisa el permiso.", "alerta", 4000); return; }
+  guia = {paso: 0, blobs: [], hablando: true, oido: false, t0: Date.now()};
+  const btn = $("#bMic"); btn.classList.add("rec"); btn.innerHTML = ic("stop"); btn.setAttribute("aria-label", "Siguiente pregunta");
+  $("#grab").classList.remove("oculto"); $("#vivo").textContent = "Dictado guiado"; $("#tiempo").textContent = "0:00"; pintarGuia(); vibrar(40);
+  await despertarSonido();
+  try {
+    for (let i = 0; i < PREGUNTAS_GUIA.length && !guia.terminar; i++){
+      const q = PREGUNTAS_GUIA[i];
+      Object.assign(guia, {paso: i, hablando: true, oido: false}); pintarGuia();
+      await hablar(q.t); if (guia.cancelado) break;
+      await pitido();
+      guia.hablando = false; pintarGuia();
+      guia.blobs.push(await grabarRespuesta(q));
+    }
+  } catch(e){ toast("Se ha cortado el dictado guiado: " + (e.message || e), "alerta", 4000); }
+  const g = guia; guia = null; pintarGuia();
+  btn.classList.remove("rec"); btn.innerHTML = ic("mic"); btn.setAttribute("aria-label", "Grabar voz"); $("#grab").classList.add("oculto");
+  if (g.cancelado || !g.blobs.length) return;
+  const {wav, cortes, seg} = await juntarRespuestas(g.blobs);
+  borrador.audio = wav; borrador.dur = `${Math.floor(seg / 60)}:${pad(seg % 60)}`; borrador.guiado = {cortes, textos: []}; tocado = true;
+  pintarAdjuntos();
+  await guardarCaptura();
+  hablar("Guardada.");
+}
+// Corta el audio en los trozos de cada respuesta (en WAV de 16 kHz, como pide el reconocimiento)
+async function wavsDeCortes(blob, cortes){
+  const ctx = new (window.AudioContext || window.webkitAudioContext)();
+  let buf; try { buf = await ctx.decodeAudioData(await blob.arrayBuffer()); } finally { try { ctx.close(); } catch(e){} }
+  const sr = 16000, off = new OfflineAudioContext(1, Math.max(1, Math.ceil(buf.duration * sr)), sr);
+  const src = off.createBufferSource(); src.buffer = buf; src.connect(off.destination); src.start();
+  const out = (await off.startRendering()).getChannelData(0);
+  return cortes.map(([a, b]) => { const i = Math.max(0, Math.floor(a * sr)), j = Math.min(out.length, Math.ceil(b * sr)); return j - i > sr * .4 ? wavPCM(out.slice(i, Math.min(j, i + 55 * sr)), sr) : null; });
+}
+// Cada respuesta a su sitio: asunto → título, detalles → texto, tareas → lista (y fecha, si la dice)
+const NINGUNA = /^(no|nada|ninguna?|no hay( nada)?|no tengo( nada)?|de momento no|ahora no|ya est[aá]|eso es todo|nada m[aá]s)[\s.,!]*$/i;
+function aplicarGuiado(n, [asunto = "", detalles = "", tareas = ""]){
+  const limpia = t => String(t || "").replace(/\s+/g, " ").trim(), cap = t => t ? t[0].toUpperCase() + t.slice(1) : t;
+  asunto = limpia(asunto).replace(/[.。]+$/, ""); detalles = limpia(detalles); tareas = limpia(tareas);
+  if (asunto) n.titulo = cap(asunto.replace(/^(el asunto es|asunto[:,]?|es)\s+/i, "")).slice(0, 80);
+  const partes = [String(n.texto || "").trim(), cap(detalles)].filter(Boolean);
+  let items = [];
+  if (tareas && !NINGUNA.test(tareas)){
+    const t = tareas.replace(/^(s[ií][,.]?\s*)/i, "");
+    const s = sugerir(t, new Date(n.creada)); if (s.fecha && !n.fecha){ n.fecha = s.fecha; if (s.hora) n.hora = s.hora; }
+    items = t.split(/\s*(?:[;.]|,\s*(?:y\s+)?|\by luego\b|\by despu[eé]s\b|\by tambi[eé]n\b|\badem[aá]s\b|\botra tarea\b|\bla otra\b)\s*/i).map(x => limpia(x).replace(/^(tengo que|hay que|que|y)\s+/i, "")).filter(x => x.length > 3);
+    if (items.length) n.tipo = "tarea";
+  }
+  n.texto = [partes.join("\n\n"), items.map(x => `[ ] ${cap(x)}`).join("\n")].filter(Boolean).join("\n\n");
+  n.transcripcion = [asunto && "Asunto: " + asunto, detalles && "Detalles: " + detalles, tareas && "Tareas o fecha: " + tareas].filter(Boolean).join("\n") || "(sin voz reconocible)";
+}
 
 async function ubicacion(){
   if (!disp.ubi || !navigator.geolocation) return null;
@@ -1377,13 +1559,14 @@ function notaBase(cuando){
     nocturna: esNoche(cuando), ancla: false, hecha: false, texto: "", tipo: "nota", ambito: ambitoSel(), para: {categoria: "", nombre: ""}, fecha: null, audio: null, fotos: [], ubicacion: null };
 }
 async function guardarCaptura(){
+  if (guia){ guiaTerminar(); return; }   // el dictado guiado guarda él solo al acabar
   if (rec) await new Promise(r => { alParar = r; pararVoz(); });
   if (vacio()){ toast("Escribe, dicta o dibuja algo primero", "pluma"); return; }
   const ahora = new Date(), n = notaBase(ahora), carpeta = `${ahora.getFullYear()}/${pad(ahora.getMonth()+1)}`, adj = [];
   n.texto = $("#cTexto").value.trim();
   const tit = $("#cTitulo").value.trim(); if (tit) n.titulo = tit;
   if (borrador.transcripcion){ n.transcripcion = borrador.transcripcion; if (!n.texto) n.texto = borrador.transcripcion; }
-  if (borrador.audio){ const t = borrador.audio.type || "", ext = t.includes("mp4") || t.includes("aac") ? "m4a" : t.includes("ogg") ? "ogg" : "webm";
+  if (borrador.audio){ const t = borrador.audio.type || "", ext = t.includes("mp4") || t.includes("aac") ? "m4a" : t.includes("ogg") ? "ogg" : t.includes("wav") ? "wav" : "webm";
     n.audio = `Audios/${carpeta}/${n.id}.${ext}`; await idb.ponerBlob(n.audio, borrador.audio); adj.push(n.audio); }
   let i = 1;
   for (const f of borrador.fotos){ const r = `Fotos/${carpeta}/${n.id}-${i++}.jpg`; await idb.ponerBlob(r, f); n.fotos.push(r); adj.push(r); }
@@ -1400,6 +1583,12 @@ async function guardarCaptura(){
   else if (borrador.para) n.para = borrador.para;
   if (borrador.sueno) n.sueno = true;
   n.ubicacion = await ubicacion();
+  if (borrador.guiado){
+    n.guiado = {cortes: borrador.guiado.cortes};
+    const tx = borrador.guiado.textos || [];
+    if (tx.some(Boolean)){ delete n.transcripcion; n.texto = $("#cTexto").value.trim() === (borrador.transcripcion || "") ? "" : $("#cTexto").value.trim(); aplicarGuiado(n, tx); }
+    else { delete n.transcripcion; if (n.texto === borrador.transcripcion) n.texto = ""; }
+  }
   if (n.audio && !n.transcripcion && voz()) n._transcribir = true;
   if (iaAuto() && mereceIA(n)) n._ia = true;
   if (n.hora) pedirPermisoAvisos();
@@ -1407,11 +1596,14 @@ async function guardarCaptura(){
   setTimeout(procesarTranscripciones, 800); setTimeout(procesarIA, 1500);
   vibrar(80); toast(n.nocturna ? "Idea nocturna guardada" : "Guardada", n.nocturna ? "luna" : "check");
   nuevoBorrador(); anclaAbierta = null;
+  if (capturaPC) cerrarCapturaPC();
 }
 $("#bGuardar").onclick = guardarCaptura;
 document.addEventListener("keydown", e => {
   if (e.key === "Enter" && (e.ctrlKey || e.metaKey) && vista === "anotar" && !$("#hEditar").classList.contains("on")) guardarCaptura();
-  if (e.key === "Escape"){ cerrarSegun(); }
+  if (e.key === "Escape"){ if (capturaPC && !document.querySelector(".hoja.on") && !rc) cerrarCapturaPC(); else cerrarSegun(); }
+  if ((e.key === "n" || e.key === "N") && !e.ctrlKey && !e.metaKey && !e.altKey && !esMovil() && !capturaPC && !rc && !document.querySelector(".hoja.on:not(#hEditar),#paleta,.elegir-coche")
+    && !e.target.closest("input,textarea,select,[contenteditable],[contenteditable=true]")){ e.preventDefault(); abrirCapturaPC(); }
 });
 
 // Ancla
@@ -1423,6 +1615,10 @@ async function guardarAncla(cuando = new Date(), preguntar = true){
   return n;
 }
 $("#bAncla").onclick = () => { anclaAbierta = null; guardarAncla(); };
+// En el ordenador el ancla va en segundo plano, junto a Escanear, Página web y Plantilla; al guardarla se cierra la ventana
+$("#crAncla").onclick = async () => { anclaAbierta = null; await guardarAncla(); if (capturaPC) cerrarCapturaPC(); };
+$("#capCerrar").innerHTML = ic("x"); $("#capCerrar").onclick = () => cerrarCapturaPC();
+$("#veloCap").onclick = () => cerrarCapturaPC();
 $("#aSaltar").onclick = () => { cerrarHojas(); toast(`Ancla de las ${hora(anclaActual.creada)} guardada`, "ancla"); };
 $("#aOk").onclick = async () => {
   const v = $("#aPalabra").value.trim(); cerrarHojas();
@@ -1456,15 +1652,30 @@ function partirLista(t){
   const intro = [], items = []; let enLista = false;
   for (const l of String(t || "").split("\n")){
     const m = l.match(RX_ITEM);
-    if (m){ enLista = true; items.push({hecho: (m[1] || "").toLowerCase() === "x", texto: m[2]}); }
+    if (m){ enLista = true; const it = {hecho: (m[1] || "").toLowerCase() === "x", texto: m[2]}; if (/^(\t| {2,})/.test(l) && items.length) it.sub = true; items.push(it); }
     else if (enLista){ if (l.trim()) items.push({hecho: false, texto: l.trim().replace(/^[-*•]\s+/, "")}); }
     else intro.push(l);
   }
   return {intro: intro.join("\n").trim(), items};
 }
-// se guardan primero los pendientes y al final los hechos
-const ordenarItems = items => [...items.filter(i => !i.hecho), ...items.filter(i => i.hecho)];
-const unirLista = (intro, items) => [String(intro || "").trim(), ...ordenarItems(items).filter(i => i.texto.trim()).map(i => `[${i.hecho ? "x" : " "}] ${i.texto.trim()}`)].filter(Boolean).join("\n");
+// Subtareas: un punto con sangría («  [ ] …») cuelga del punto de arriba. Cada tarea va en bloque con sus subtareas.
+function gruposLista(items){
+  const out = [];
+  for (const it of items){ if (it.sub && out.length) out[out.length - 1].hijos.push(it); else { if (it.sub) delete it.sub; out.push({padre: it, hijos: []}); } }
+  return out;
+}
+// se guardan primero las tareas pendientes y al final las hechas; dentro de cada una, sus subtareas pendientes y luego las hechas
+const ordenarItems = items => { const g = gruposLista(items), bloque = x => [x.padre, ...x.hijos.filter(i => !i.hecho), ...x.hijos.filter(i => i.hecho)];
+  return [...g.filter(x => !x.padre.hecho).flatMap(bloque), ...g.filter(x => x.padre.hecho).flatMap(bloque)]; };
+const unirLista = (intro, items) => [String(intro || "").trim(), ...ordenarItems(items).filter(i => i.texto.trim()).map(i => `${i.sub ? "  " : ""}[${i.hecho ? "x" : " "}] ${i.texto.trim()}`)].filter(Boolean).join("\n");
+// Marcar un punto: si es una tarea, sus subtareas van con ella; si es la última subtarea pendiente, la tarea queda hecha
+function marcarItem(items, it, valor){
+  it.hecho = valor;
+  const g = gruposLista(items).find(x => x.padre === it || x.hijos.includes(it)); if (!g) return;
+  if (g.padre === it){ if (valor) g.hijos.forEach(h => h.hecho = true); }
+  else if (valor && g.hijos.every(h => h.hecho)) g.padre.hecho = true;
+  else if (!valor) g.padre.hecho = false;
+}
 // Al pulsar Intro en una línea de lista, la siguiente empieza por [ ]; en una línea vacía, se sale de la lista
 function continuarLista(e){
   if (e.key !== "Enter" || e.shiftKey || e.ctrlKey || e.metaKey || e.isComposing) return;
@@ -1477,7 +1688,7 @@ function continuarLista(e){
 }
 async function alternarItem(n, idx){
   const {intro, items} = partirLista(n.texto); if (!items[idx]) return;  // unirLista lo recoloca en «Hechas»
-  items[idx].hecho = !items[idx].hecho; n.texto = unirLista(intro, items); await guardarNotaLocal(n);
+  marcarItem(items, items[idx], !items[idx].hecho); n.texto = unirLista(intro, items); await guardarNotaLocal(n);
   avisoListaCompleta(n, items);
 }
 function avisoListaCompleta(n, items){
@@ -1495,13 +1706,58 @@ function partesNota(n){
 }
 function tituloDe(n){ const p = partesNota(n); return p.titulo ? esc(p.titulo) : `<span class="vacio">${p.vacio}</span>`; }
 const tituloPlano = n => { const p = partesNota(n); return p.titulo || p.vacio; };
+// Tarjetas de visita y notas de libretas de consulta: se guardan para consultarlas, no se «hacen»
+const esDeConsulta = n => !!n.tarjeta || enAlmacen(n) || (notaConsulta(n) && !n.hecha && n.tipo !== "tarea" && n.tipo !== "recordatorio" && !n.fecha);
+const textoConsulta = n => { const {intro, items} = partirLista(n.texto); const l = [...planoMd(intro).split("\n"), ...items.map(i => i.texto)].map(x => x.trim()).filter(Boolean);
+  const t = n.titulo ? l : l.slice(1); return t.join(" · "); };
+// País de cada persona: para el prefijo de WhatsApp y el español del dictado. Se deduce de la zona horaria del
+// móvil (más fiable en Latinoamérica, donde el idioma suele ser «es-US» o «es-419») y, si no, del idioma; o se elige en Ajustes.
+const PAISES = {ES: ["España", "34"], MX: ["México", "52"], AR: ["Argentina", "54"], CO: ["Colombia", "57"], CL: ["Chile", "56"], PE: ["Perú", "51"],
+  VE: ["Venezuela", "58"], EC: ["Ecuador", "593"], GT: ["Guatemala", "502"], CU: ["Cuba", "53"], BO: ["Bolivia", "591"], DO: ["República Dominicana", "1"],
+  HN: ["Honduras", "504"], PY: ["Paraguay", "595"], SV: ["El Salvador", "503"], NI: ["Nicaragua", "505"], CR: ["Costa Rica", "506"], PA: ["Panamá", "507"],
+  UY: ["Uruguay", "598"], PR: ["Puerto Rico", "1"], US: ["Estados Unidos", "1"], GQ: ["Guinea Ecuatorial", "240"]};
+const ZONAS = {"Europe/Madrid": "ES", "Atlantic/Canary": "ES", "Africa/Ceuta": "ES", "America/Bogota": "CO", "America/Santiago": "CL", "America/Punta_Arenas": "CL",
+  "America/Lima": "PE", "America/Caracas": "VE", "America/Guayaquil": "EC", "Pacific/Galapagos": "EC", "America/Guatemala": "GT", "America/Havana": "CU",
+  "America/La_Paz": "BO", "America/Santo_Domingo": "DO", "America/Tegucigalpa": "HN", "America/Asuncion": "PY", "America/El_Salvador": "SV",
+  "America/Managua": "NI", "America/Costa_Rica": "CR", "America/Panama": "PA", "America/Montevideo": "UY", "America/Puerto_Rico": "PR", "Africa/Malabo": "GQ"};
+function paisAuto(){
+  let tz = ""; try { tz = Intl.DateTimeFormat().resolvedOptions().timeZone || ""; } catch(e){}
+  if (ZONAS[tz]) return ZONAS[tz];
+  if (/^America\/(Argentina\/|Buenos_Aires$|Cordoba$|Mendoza$|Catamarca$|Jujuy$|Rosario$)/.test(tz)) return "AR";
+  if (/^America\/(Mexico_City|Monterrey|Merida|Cancun|Chihuahua|Ciudad_Juarez|Hermosillo|Mazatlan|Tijuana|Matamoros|Ojinaga|Bahia_Banderas)$/.test(tz)) return "MX";
+  for (const l of navigator.languages || [navigator.language]){ const m = /^es-([A-Z]{2})$/i.exec(l || ""); if (m && PAISES[m[1].toUpperCase()]) return m[1].toUpperCase(); }
+  return "ES";
+}
+const paisUsuario = () => PAISES[config.pais] ? config.pais : paisAuto();
+const idiomaVoz = () => { const p = paisUsuario(); return p === "ES" ? "es-ES" : "es-" + p; };
+// Un número sin prefijo internacional se completa con el del país de quien usa Cuaderna
+function conPrefijo(d){
+  const p = paisUsuario();
+  if (p === "ES") return d.length === 9 ? "34" + d : d;
+  d = d.replace(/^0+/, "");
+  if (d.length >= 11) return d;   // ya lleva el prefijo del país
+  if (p === "AR") return "549" + d.replace(/^9/, "");   // los móviles de Argentina llevan un 9 tras el 54 en WhatsApp
+  return PAISES[p][1] + d;
+}
+const telefonoWa = t => { let d = String(t || "").replace(/[^\d]/g, ""); return d.startsWith("00") ? d.slice(2) : conPrefijo(d); };
+function accesosTarjeta(n){
+  const d = n.contacto || {}, tel = (d.movil || d.telefono || "").replace(/[^\d+]/g, ""), a = [];
+  if (tel) a.push(`<a class="tj-acc" href="tel:${esc(tel)}" data-no-abrir>${ic("tel")}Llamar</a>`);
+  if (d.email) a.push(`<a class="tj-acc" href="mailto:${esc(d.email)}" data-no-abrir>${ic("mail")}Correo</a>`);
+  if (tel && d.movil) a.push(`<a class="tj-acc" href="https://wa.me/${esc(telefonoWa(d.movil))}" target="_blank" rel="noopener" data-no-abrir>${ic("wa")}WhatsApp</a>`);
+  return a.length ? `<div class="tj-accs">${a.join("")}</div>` : "";
+}
 function fila(n, opts = {}){
   const hoy = hoyISO(), venc = n.fecha && n.fecha < hoy && !n.hecha;
   const mt = [];
   if (n.fecha) mt.push(`<span class="fe ${venc ? "venc" : n.fecha === hoy ? "hoy" : ""}">${ic("cal")}${fechaRelativa(n.fecha)}${n.hora ? ", " + esc(n.hora) : ""}</span>`);
+  if (n.repite) mt.push(`<span title="Se repite">${ic("repetir")}${esc(textoRepite(n.repite))}</span>`);
+  if (n.duracion) mt.push(`<span title="Tiempo estimado">${ic("reloj2")}${textoDuracion(n.duracion)}</span>`);
+  if (bloqueada(n)) mt.push(`<span title="Proyecto en orden: sale cuando termines la anterior">${ic("candado")}Después de la anterior</span>`);
+  if (aplazada(n)) mt.push(`<span title="Hasta ese día no sale en Hoy ni en Por hacer">${ic("reloj2")}Empieza ${fechaRelativa(n.inicio).toLowerCase()}</span>`);
   if (n.para?.nombre && !opts.sinPersona) mt.push(`<button class="persona-l" data-persona="${esc(n.para.nombre)}" title="Ver la ficha de ${esc(n.para.nombre)}">${ic("user")}${esc(n.para.nombre)}</button>`);
   else if (n.para?.categoria) mt.push(`<span>${ic("user")}${esc(CAT[n.para.categoria])}</span>`);
-  const lista = partirLista(n.texto).items;
+  const consulta = esDeConsulta(n), lista = consulta ? [] : partirLista(n.texto).items;
   if (lista.length){ const h = lista.filter(i => i.hecho).length; mt.push(`<span class="prog ${h === lista.length ? "completa" : ""}">${ic("tarea")}${h} de ${lista.length}</span>`); }
   if (n.asignada) mt.push(`<span class="asig ${n.asignada.estado === "hecha" ? "ok" : ""}" title="Se la pasaste">${ic(n.asignada.estado === "hecha" ? "check" : "flecha")}${esc(n.asignada.a?.n || n.asignada.a?.e || n.asignada.a?.tel || "")} · ${esc(estadoAsignada(n.asignada))}</span>`);
   if (n.recibida) mt.push(`<span class="asig" title="Te la pasó">${ic(n.recibida.via === "wa" ? "wa" : "mail")}De ${esc(n.recibida.de?.n || n.recibida.de?.e || "")}</span>`);
@@ -1520,9 +1776,9 @@ function fila(n, opts = {}){
   if (opts.hora) mt.unshift(`<span>${hora(n.creada)}</span>`);
   if (n._transcribir) mt.push(`<span class="transcribiendo">${ic("mic")}Transcribiendo</span>`);
   if (n._pend) mt.push(`<span class="nube" title="Pendiente de subir">${ic("nube")}</span>`);
-  return `<div class="desl"><div class="fondo"></div><div class="fila ${n.hecha ? "hecha" : ""}" data-abrir="${esc(n.id)}">
-    <button class="chk ${n.ambito === "personal" ? "personal" : ""}" data-hecha="${esc(n.id)}" aria-label="${n.hecha ? "Marcar pendiente" : "Marcar hecha"}">${ic("check")}</button>
-    <div class="ct"><div class="tt">${n.importante ? `<span class="estr" title="Importante">${ic("estrella")}</span>` : ""}${tituloDe(n)}</div>${(() => { const d = partesNota(n).desc; return d ? `<div class="desc">${esc(d)}</div>` : ""; })()}${lista.length && !n.hecha ? miniLista(n, lista) : ""}${mt.length ? `<div class="mt">${mt.join("")}</div>` : ""}
+  return `<div class="desl"><div class="fondo"></div><div class="fila ${n.hecha ? "hecha" : ""}" data-abrir="${esc(n.id)}"${arrastrable() ? ' draggable="true"' : ""}>
+    ${consulta ? `<span class="chk consulta" aria-hidden="true" title="${n.tarjeta ? "Tarjeta de visita" : "Nota de consulta"}">${ic(n.tarjeta ? "user" : "libro")}</span>` : `<button class="chk ${n.ambito === "personal" ? "personal" : ""}" data-hecha="${esc(n.id)}" aria-label="${n.hecha ? "Marcar pendiente" : "Marcar hecha"}">${ic("check")}</button>`}
+    <div class="ct"><div class="tt">${n.importante ? `<span class="estr" title="Importante">${ic("estrella")}</span>` : ""}${tituloDe(n)}</div>${(() => { const d = consulta ? textoConsulta(n) : partesNota(n).desc; return d ? `<div class="desc">${esc(d)}</div>` : ""; })()}${n.tarjeta ? accesosTarjeta(n) : ""}${lista.length && !n.hecha ? miniLista(n, lista) : ""}${mt.length ? `<div class="mt">${mt.join("")}</div>` : ""}
       ${n.ancla && opts.resolver ? `<div class="resolver"><textarea class="crece" rows="1" placeholder="¿Qué era?" data-resolver="${esc(n.id)}" enterkeyhint="done"></textarea><button data-ok="${esc(n.id)}">Listo</button></div>` : ""}</div>
     ${n.fotos?.length ? `<img class="mini" data-mini="${esc(n.fotos[0])}" alt="">` : ""}
   </div></div>`;
@@ -1530,7 +1786,8 @@ function fila(n, opts = {}){
 function miniLista(n, items){
   const pend = items.map((it, i) => ({...it, i})).filter(it => !it.hecho), ver = pend.slice(0, 3);
   if (!ver.length) return "";
-  return `<div class="milista">${ver.map(it => `<button class="mi" data-item="${n.id}:${it.i}"><i></i><span>${esc(it.texto)}</span></button>`).join("")}${pend.length > 3 ? `<div class="mas-items">y ${pend.length - 3} más</div>` : ""}</div>`;
+  // solo para ver: desde fuera las casillas no se marcan (se marcaban sin querer al repasar); tocar abre la nota
+  return `<div class="milista" title="Abre la nota para marcar las tareas">${ver.map(it => `<div class="mi${it.sub ? " sub" : ""}"><i></i><span>${esc(it.texto)}</span></div>`).join("")}${pend.length > 3 ? `<div class="mas-items">y ${pend.length - 3} más</div>` : ""}</div>`;
 }
 // Deslizar: a la derecha marca hecha, a la izquierda borra
 let ignorarClick = false;
@@ -1570,6 +1827,10 @@ async function alternarArchivo(n){
   toast(n.archivada ? "Archivada" : "Fuera del archivo", "archivo", 4500, async () => { Object.assign(n, antes); if (!antes.archivada) delete n.archivada; await guardarNotaLocal(n); refrescar(); });
 }
 async function alternarHecha(n){
+  if (esDeConsulta(n)) return toast("Es una tarjeta o una nota de consulta: se guarda, no se marca como hecha", "user", 3500);
+  const ant = completarRepetida(n);
+  if (ant){ await guardarNotaLocal(n); refrescar();
+    return toast(`Hecha. La próxima, ${fechaRelativa(n.fecha).toLowerCase()}`, "repetir", 6000, async () => { deshacerRepetida(n, ant); await guardarNotaLocal(n); refrescar(); }); }
   const marcar = v => { n.hecha = v; n.hechaEn = v ? new Date().toISOString() : null; };
   marcar(!n.hecha); await guardarNotaLocal(n); refrescar();
   toast(n.hecha ? "Hecha" : "Pendiente de nuevo", n.hecha ? "check" : "deshacer", 4000, async () => { marcar(!n.hecha); await guardarNotaLocal(n); refrescar(); });
@@ -1578,6 +1839,7 @@ function cargarMinis(cont){ cont.querySelectorAll("[data-mini]").forEach(img => 
 $("#eEspera").addEventListener("input", () => pintarOpciones());
 document.addEventListener("click", async e => {
   if (e.target.closest("[data-vaciar]")) return abrirVaciar();
+  if (e.target.closest("[data-repaso]")) return abrirRepaso();
   const nota = id => notas.find(x => x.id === id);
   const chk = e.target.closest("[data-hecha]");
   if (chk){ e.stopPropagation(); const n = nota(chk.dataset.hecha); chk.classList.add("pop"); vibrar(30);
@@ -1589,19 +1851,38 @@ document.addEventListener("click", async e => {
   if (ok){ e.stopPropagation(); const n = nota(ok.dataset.ok), v = document.querySelector(`[data-resolver="${ok.dataset.ok}"]`).value.trim(); if (!v) return;
     n.texto = v; n.ancla = false; const s = sugerir(v, new Date(n.creada)); if (s.fecha){ n.fecha = s.fecha; if (s.hora) n.hora = s.hora; } if (s.tipo) n.tipo = s.tipo; if (s.cat) n.para = {categoria: s.cat, nombre: s.nombre};
     await guardarNotaLocal(n); refrescar(); toast("Ancla resuelta"); return; }
-  if (e.target.closest(".resolver")) return;
+  if (e.target.closest(".resolver,[data-no-abrir]")) return;
   const f = e.target.closest("[data-abrir]");
   if (f && !ignorarClick) abrirEdicion(nota(f.dataset.abrir));
 });
-$("#visor").onclick = () => $("#visor").style.display = "none";
-function verImagen(src){ if (src){ $("#visor img").src = src; $("#visor").style.display = "flex"; } }
+// Visor de imágenes: se cierra con el botón «Cerrar», tocando fuera, con Esc o con «atrás» (sin salir de Cuaderna)
+let quitandoVisor = false;
+const visorAbierto = () => $("#visor").style.display === "flex";
+function cerrarVisor(desdeAtras){
+  if (!visorAbierto()) return;
+  $("#visor").style.display = "none";
+  if (!desdeAtras && history.state?.visor){ quitandoVisor = true; history.back(); }
+}
+$("#visor").onclick = e => { if (e.target.closest("img") && !e.target.closest("#visorX") && !esMovil()) return; cerrarVisor(); };
+$("#visorX").onclick = e => { e.stopPropagation(); cerrarVisor(); };
+document.addEventListener("keydown", e => { if (e.key === "Escape" && visorAbierto()){ e.preventDefault(); e.stopImmediatePropagation(); cerrarVisor(); } }, true);
+function verImagen(src){ if (!src) return; $("#visor img").src = src; $("#visor").style.display = "flex"; try { history.pushState({...(history.state || {}), visor: true}, ""); } catch(e){} }
 
 /* ================= Hojas ================= */
-function abrirHoja(sel){ $("#velo").classList.add("on"); $(sel).classList.add("on"); if (!history.state?.hoja) try { history.pushState({hoja: true}, ""); } catch(e){} }
-function cerrarHojas(){ $("#velo").classList.remove("on"); document.querySelectorAll(".hoja.on").forEach(h => h.classList.remove("on")); pausarAudio();
+// En un ordenador con pantalla ancha, la nota abierta va en un panel a la derecha y la lista sigue a la vista a la izquierda (como en Outlook)
+const enPanel = () => matchMedia("(min-width:1200px) and (min-height:560px)").matches;
+const panelNota = () => document.body.classList.contains("nota-panel");
+function marcarAbierta(){ const id = panelNota() && $("#hEditar").classList.contains("on") ? editando?.id : null; document.querySelectorAll("[data-abrir]").forEach(x => x.classList.toggle("abierta", !!id && x.dataset.abrir === id)); }
+function abrirHoja(sel){
+  if (sel === "#hEditar" && enPanel()){ document.body.classList.add("nota-panel"); if (!document.querySelector(".hoja.on:not(#hEditar)")) $("#velo").classList.remove("on"); }
+  else $("#velo").classList.add("on");
+  $(sel).classList.add("on"); if (sel === "#hEditar") marcarAbierta(); if (!history.state?.hoja) try { history.pushState({hoja: true}, ""); } catch(e){} }
+function cerrarHojas(){ $("#velo").classList.remove("on"); document.querySelectorAll(".hoja.on").forEach(h => h.classList.remove("on")); pausarAudio(); document.body.classList.remove("nota-panel"); marcarAbierta();
   if (history.state?.hoja){ quitandoEstado = true; history.back(); } }
 let quitandoEstado = false;
 addEventListener("popstate", () => {
+  if (quitandoVisor){ quitandoVisor = false; return; }
+  if (visorAbierto()){ cerrarVisor(true); return; }
   if (quitandoEstado){ quitandoEstado = false; if (document.querySelector(".hoja.on")) try { history.pushState({hoja: true}, ""); } catch(e){} return; }
   if (!$("#vers").classList.contains("oculto")) return;      // la pantalla de versiones gestiona su propio «atrás»
   if (document.querySelector(".hoja.on")) cerrarSegun(true);      // «atrás» con una hoja abierta: se cierra la hoja (el editor guarda)
@@ -1609,7 +1890,7 @@ addEventListener("popstate", () => {
 const cerrarSegun = desdeAtras => {
   // una hoja abierta encima del editor (WhatsApp, Compartir, Pasar a otra persona…): se cierra solo esa y el editor sigue abierto
   const encima = $("#hEditar").classList.contains("on") && [...document.querySelectorAll(".hoja.on")].find(h => h.id !== "hEditar");
-  if (encima){ encima.classList.remove("on"); if (desdeAtras === true) try { history.pushState({hoja: true}, ""); } catch(e){} return; }
+  if (encima){ encima.classList.remove("on"); if (panelNota() && !document.querySelector(".hoja.on:not(#hEditar)")) $("#velo").classList.remove("on"); if (desdeAtras === true) try { history.pushState({hoja: true}, ""); } catch(e){} return; }
   return $("#hEditar").classList.contains("on") ? cerrarEditorGuardando() : cerrarHojas();
 };
 $("#velo").onclick = cerrarSegun;
@@ -1645,8 +1926,9 @@ function pintarListaEdicion(foco = false){
   const h = eItems.filter(i => i.hecho).length;
   $("#eProg").textContent = eItems.length ? `${h} de ${eItems.length}` : "";
   $("#eBarra").style.width = eItems.length ? (h / eItems.length * 100) + "%" : "0";
-  const filaItem = (it, i) => `<div class="eitem ${it.hecho ? "on" : ""}">${it.hecho ? "" : `<span class="mover" title="Arrastra para cambiar el orden" aria-hidden="true">${ic("agarre")}</span>`}<button class="ck" data-ei="${i}" aria-label="${it.hecho ? "Volver a pendiente" : "Marcar hecho"}">${ic("check")}</button><textarea rows="1" data-eit="${i}" aria-label="Punto ${i + 1}">${esc(it.texto)}</textarea><button class="ibtn" data-eix="${i}" aria-label="Quitar punto">${ic("x")}</button></div>`;
-  const pend = [], hechos = []; eItems.forEach((it, i) => (it.hecho ? hechos : pend).push(filaItem(it, i)));
+  const filaItem = (it, i) => `<div class="eitem ${it.hecho ? "on" : ""}${it.sub ? " sub" : ""}">${it.hecho ? "" : `<span class="mover" title="Arrastra para cambiar el orden" aria-hidden="true">${ic("agarre")}</span>`}<button class="ck" data-ei="${i}" aria-label="${it.hecho ? "Volver a pendiente" : "Marcar hecho"}">${ic("check")}</button><textarea rows="1" data-eit="${i}" aria-label="Punto ${i + 1}">${esc(it.texto)}</textarea>${!it.hecho && (it.sub || i > 0) ? `<button class="ibtn sangria" data-esub="${i}" title="${it.sub ? "Sacar de la tarea de arriba" : "Hacer subtarea de la de arriba"}" aria-label="${it.sub ? "Sacar de la tarea de arriba" : "Hacer subtarea de la de arriba"}">${ic(it.sub ? "atras" : "adelante")}</button>` : ""}<button class="ibtn" data-eix="${i}" aria-label="Quitar punto">${ic("x")}</button></div>`;
+  const pend = [], hechos = [];
+  for (const g of gruposLista(eItems)) for (const it of [g.padre, ...g.hijos]) (g.padre.hecho ? hechos : pend).push(filaItem(it, eItems.indexOf(it)));
   $("#eLista").innerHTML = (pend.length ? pend.join("") : `<div class="todo-hecho">${ic("check")}Todo hecho</div>`)
     + `<div class="eitem nuevo">${ic("mas")}<textarea id="eNuevoItem" class="crece" rows="1" placeholder="Añadir un punto y pulsar Intro" enterkeyhint="enter"></textarea></div>`;
   $("#eHechos").innerHTML = hechos.length ? `<button class="hechos-tit" id="eVerHechos">${ic(verHechos ? "x" : "check")}<span>${verHechos ? "Ocultar hechos" : `Hechos (${hechos.length})`}</span></button>${verHechos ? `<div class="elista hechos">${hechos.join("")}</div>` : ""}` : "";
@@ -1655,7 +1937,11 @@ function pintarListaEdicion(foco = false){
 }
 // Ordenar los puntos pendientes arrastrando el asa (dedo o ratón)
 async function guardarOrden(nuevo){
-  eItems = [...nuevo, ...eItems.filter(i => i.hecho)]; pintarListaEdicion();
+  // las subtareas ya hechas de una tarea pendiente siguen bajo su tarea
+  const colgadas = new Map();
+  for (const g of gruposLista(eItems)) if (!g.padre.hecho){ const h = g.hijos.filter(x => x.hecho); if (h.length) colgadas.set(g.padre, h); }
+  const res = []; for (const it of nuevo){ res.push(it); if (colgadas.has(it)) res.push(...colgadas.get(it)); }
+  eItems = [...res, ...eItems.filter(i => i.hecho && !res.includes(i))]; pintarListaEdicion();
   editando.texto = unirLista($("#eTexto").value, eItems); await guardarNotaLocal(editando);
 }
 (() => {
@@ -1692,22 +1978,28 @@ async function guardarOrden(nuevo){
 function crecer(t){ t.style.height = "auto"; t.style.height = t.scrollHeight + "px"; }
 const clicLista = async e => {
   const ck = e.target.closest("[data-ei]"), x = e.target.closest("[data-eix]");
-  if (ck){ const it = eItems[Number(ck.dataset.ei)]; it.hecho = !it.hecho; vibrar(25); eItems = ordenarItems(eItems); pintarListaEdicion();
+  const sb = e.target.closest("[data-esub]");
+  if (sb){ const it = eItems[Number(sb.dataset.esub)]; if (it.sub) delete it.sub; else it.sub = true; eItems = ordenarItems(eItems); pintarListaEdicion(); editando.texto = unirLista($("#eTexto").value, eItems); await guardarNotaLocal(editando); vibrar(15); return; }
+  if (ck){ const it = eItems[Number(ck.dataset.ei)]; marcarItem(eItems, it, !it.hecho); vibrar(25); eItems = ordenarItems(eItems); pintarListaEdicion();
     if (it.hecho) toast("Pasado a hechos", "check", 1600);
     // el tick se guarda al momento, sin esperar a «Guardar»
     editando.texto = unirLista($("#eTexto").value, eItems); await guardarNotaLocal(editando); avisoListaCompleta(editando, eItems); }
-  if (x){ eItems.splice(Number(x.dataset.eix), 1); pintarListaEdicion(true); }
+  if (x){ const k = Number(x.dataset.eix), it = eItems[k]; if (!it.sub) for (let j = k + 1; j < eItems.length && eItems[j].sub; j++) delete eItems[j].sub; eItems.splice(k, 1); pintarListaEdicion(true); }
 };
 $("#eLista").addEventListener("click", clicLista);
 $("#eHechos").addEventListener("click", e => {
   if (e.target.closest("#eVerHechos")){ verHechos = !verHechos; pintarListaEdicion(); return; }
-  const ck = e.target.closest("[data-ei]"), x = e.target.closest("[data-eix]");
-  if (ck || x) clicLista(e);
+  const ck = e.target.closest("[data-ei]"), x = e.target.closest("[data-eix]"), sb = e.target.closest("[data-esub]");
+  if (ck || x || sb) clicLista(e);
 });
 $("#eHechos").addEventListener("input", e => { const i = e.target.dataset.eit; if (i !== undefined){ eItems[Number(i)].texto = e.target.value.replace(/\n/g, " "); crecer(e.target); } });
 $("#eLista").addEventListener("input", e => { const i = e.target.dataset.eit; if (i !== undefined){ eItems[Number(i)].texto = e.target.value.replace(/\n/g, " "); crecer(e.target); } });
 $("#eLista").addEventListener("keydown", e => {
   if (e.target.dataset.eit !== undefined && e.key === "Enter"){ e.preventDefault(); $("#eNuevoItem").focus(); return; }
+  if (e.target.dataset.eit !== undefined && e.key === "Tab"){
+    const k = Number(e.target.dataset.eit), it = eItems[k]; if (!it || it.hecho || (!e.shiftKey && (it.sub || k === 0)) || (e.shiftKey && !it.sub)) return;
+    e.preventDefault(); if (e.shiftKey) delete it.sub; else it.sub = true; eItems = ordenarItems(eItems); pintarListaEdicion();
+    $("#eLista").querySelector(`[data-eit="${eItems.indexOf(it)}"]`)?.focus(); return; }
   if (e.target.id === "eNuevoItem" && e.key === "Enter"){ e.preventDefault(); const v = e.target.value.trim(); if (!v) return; eItems.push({hecho: false, texto: v}); eItems = ordenarItems(eItems); pintarListaEdicion(true); }
 });
 let editando = null, eAdj = null, eTipoSel = "nota", eAmbSel = "trabajo", audioEl = null, eDonde = "", eAlgun = false;
@@ -1763,6 +2055,7 @@ function pintarOpciones(){
   $("#eEsperaRes").textContent = esp ? (espPrev?.quien === esp ? `Esperando ${haceDias(espPrev.desde)}. ` : "") + (espPrev?.quien === esp && diasDesde(espPrev.desde) >= ESPERA_AVISO ? "Ya sale en Hoy para que lo reclames." : "Saldrá en Hoy si pasan " + ESPERA_AVISO + " días sin novedad.") : "";
   document.querySelectorAll("[data-f]").forEach(b => b.classList.toggle("on", !!f && f === masDias(Number(b.dataset.f))));
   const enCal = !!editando?.evento;
+  pintarAvisar(f, h);
   $("#eFechaRes").innerHTML = f
     ? `<div class="cuando">${esc(capital(fechaLarga(f)))}${h ? ", a las " + esc(h) : ""}${enCal ? "<small>Está en tu calendario de Outlook</small>" : ""}</div><button type="button" class="quitar-f" id="eQuitarF">${ic("x")}${enCal ? "Anular cita" : "Quitar fecha"}</button>`
     : eAlgun ? `<div class="vacia">Algún día: no sale en Hoy. Está en Cuaderno › Algún día hasta que le pongas fecha.</div>`
@@ -1789,6 +2082,27 @@ $("#hEditar").addEventListener("click", e => {
   }
 });
 $("#eFecha").addEventListener("input", pintarOpciones); $("#eHora").addEventListener("input", pintarOpciones);
+// «Avísame»: la antelación de cada nota, junto a su fecha y hora; la habitual (Ajustes) sale marcada
+const ANTES_CORTO = {"-1": "Sin aviso", 0: "A la hora", 5: "5 min", 15: "15 min", 30: "30 min", 60: "1 h", 120: "2 h", 1440: "1 día"};
+function pintarAvisar(f, h){
+  const av = $("#eAvisar"); av.classList.toggle("oculto", !f);
+  if (!f) return;
+  const hab = +(config.avisoAntes || 0), v = $("#eAntes").value, act = v === "" ? hab : +v;
+  av.innerHTML = h
+    ? `<span class="av-lbl">${ic("alarma")}Avísame</span>` + [0, 5, 15, 30, 60, 120, 1440, -1].map(m => `<button type="button" class="opc ${m === act ? "on" : ""}" data-antes="${m}">${ANTES_CORTO[m]}${m === hab ? "<small>habitual</small>" : ""}</button>`).join("")
+    : `<span class="av-lbl">${ic("alarma")}Ponle hora y te aviso ${hab ? ANTES_CORTO[hab] + " antes" : "a esa hora"}; aquí podrás cambiarlo para esta nota</span>`;
+}
+$("#vHoy").addEventListener("click", e => {
+  const b = e.target.closest("[data-rc]"); if (!b) return;
+  if (b.dataset.rc === "si") conectarCuenta();
+  else { lsSet("chispa.recConectar", Date.now() + 7 * 864e5); b.closest(".conectar-hoy")?.remove(); toast("Te lo recuerdo en una semana", "nube"); }
+});
+$("#eAvisar").addEventListener("click", e => {
+  const b = e.target.closest("[data-antes]"); if (!b) return;
+  const m = +b.dataset.antes; $("#eAntes").value = m === +(config.avisoAntes || 0) ? "" : String(m);
+  pintarAvisar($("#eFecha").value, $("#eHora").value);
+  toast(m < 0 ? "Esta nota no te avisará" : `Te avisaré ${m ? ANTES_CORTO[m] + " antes" : "a la hora"}`, "alarma", 2200);
+});
 $("#eCat").addEventListener("change", () => { if ($("#eCat").value === "personal"){ eAmbSel = "personal"; pintarOpciones(); } });
 let firmaInicial = "", tEdicion = 0, eImp = false, eArch = false;
 function pintarCarpetaEdicion(sel){
@@ -1801,6 +2115,8 @@ function pintarMarcasEdicion(){
   $("#eArchivar").innerHTML = ic("archivo") + (eArch ? "Archivada · sacar" : "Archivar"); $("#eArchivar").classList.toggle("on", eArch);
 }
 $("#eImportante").onclick = () => { eImp = !eImp; pintarMarcasEdicion(); guardarEdicionPronto(); };
+// «5 min» es gratis: así cualquiera llena «Rápidas»; el resto de tiempos es de Plus
+$("#eDuracion").addEventListener("change", () => { if ($("#eDuracion").value && $("#eDuracion").value !== "5" && !esPlus()){ $("#eDuracion").value = editando?.duracion || ""; abrirPlus("tiempo"); } });
 $("#eArchivar").onclick = () => { eArch = !eArch; pintarMarcasEdicion(); guardarEdicionPronto(); };
 $("#eCarpeta").onchange = async () => {
   if ($("#eCarpeta").value !== "+") return;
@@ -1809,7 +2125,7 @@ $("#eCarpeta").onchange = async () => {
 function camposEditor(){
   const nuevo = $("#eNuevoItem")?.value.trim(), items = nuevo ? [...eItems, {hecho: false, texto: nuevo}] : eItems;
   return {texto: items.length ? unirLista($("#eTexto").value, items) : $("#eTexto").value.trim(), titulo: $("#eTitulo").value.trim(), tipo: eTipoSel, ambito: eAmbSel,
-    para: {categoria: $("#eCat").value, nombre: $("#eNombre").value.trim()}, fecha: $("#eFecha").value || null, hora: $("#eHora").value || null,
+    para: {categoria: $("#eCat").value, nombre: $("#eNombre").value.trim()}, fecha: $("#eFecha").value || null, hora: $("#eHora").value || null, inicio: $("#eInicio").value || null, repite: $("#eRepite").value || null, duracion: $("#eDuracion").value || null, avisoAntes: $("#eAntes").value,
     importante: eImp, archivada: eArch, carpeta: $("#eCarpeta").value.replace("+", ""), etiquetas: eEtq.join(","), donde: eDonde, algunDia: eAlgun, esperando: $("#eEspera").value.trim()};
 }
 const firmaEditor = () => JSON.stringify(camposEditor());
@@ -1831,7 +2147,10 @@ function avisarEdicionPendiente(){
 async function cerrarEditorGuardando(){ if (hayCambiosEdicion()){ await guardarEdicion(); toast("Cambios guardados", "check"); } else { olvidarEdicion(); cerrarHojas(); } }
 function abrirEdicion(n, original){
   if (!n) return;
+  if (!original && panelNota() && editando && editando !== n && $("#hEditar").classList.contains("on") && hayCambiosEdicion()){
+    guardarEdicion().then(() => { toast("Cambios guardados", "check"); abrirEdicion(n); }); return; }
   mensajeLeido(n);
+  setTimeout(() => pintarPasarSug(n), 0);
   editando = n; eTipoSel = n.tipo || "nota"; eAmbSel = n.ambito || "trabajo"; eDonde = DONDE[n.donde] ? n.donde : ""; eAlgun = !!n.algunDia && !n.fecha; $("#eEspera").value = n.esperando?.quien || "";
   eImp = !!n.importante; eArch = enArchivo(n); pintarCarpetaEdicion(n.carpeta || ""); pintarMarcasEdicion();
   eAdj = {audio: n.audio || null, fotos: [...(n.fotos || [])], nuevas: [], quitar: [], lienzos: {...(n.lienzos || {})}, archivos: [...(n.archivos || [])], nuevosArch: []};
@@ -1846,7 +2165,7 @@ function abrirEdicion(n, original){
   ponerModoRico(tieneFormato($("#eTexto").value) || lsGet("chispa.formato") === true);
   $("#eTexto").placeholder = conLista ? "Notas sobre la lista (opcional)" : "Escribe la nota"; $("#eRico").dataset.ph = $("#eTexto").placeholder; $("#eTexto").classList.toggle("corto", conLista && !$("#eTexto").value); $("#eTexto").rows = conLista && !$("#eTexto").value ? 1 : 3;
   pintarOpcionesCat(n.para?.categoria); $("#eCat").value = n.para?.categoria || ""; $("#eNombre").value = n.para?.nombre || ""; pintarVerFicha();
-  $("#eMas").open = false; $("#eMasRes").textContent = n.para?.nombre ? `Persona: ${n.para.nombre}` : "Persona relacionada"; $("#eFecha").value = n.fecha || ""; $("#eHora").value = n.hora || "";
+  $("#eMas").open = false; $("#eMasRes").textContent = n.para?.nombre ? `Persona: ${n.para.nombre}` : "Persona relacionada"; $("#eFecha").value = n.fecha || ""; $("#eHora").value = n.hora || ""; $("#eInicio").value = n.inicio || ""; $("#eRepite").value = n.repite || ""; $("#eDuracion").value = n.duracion || ""; $("#eAntes").value = n.avisoAntes ?? "";
   $("#eTransBtn").innerHTML = n.audio && !n.transcripcion && voz() ? `<button class="btn sec" id="eTranscribir" style="margin-top:10px">${ic("mic")}${n._transcribir ? "Transcribiendo…" : "Transcribir el audio"}</button>` : "";
   if ($("#eTranscribir")) $("#eTranscribir").onclick = async () => { $("#eTranscribir").textContent = "Transcribiendo…"; const ok = await transcribirNota(n, true); if (ok){ cerrarHojas(); abrirEdicion(n); } else $("#eTranscribir").textContent = "No se pudo. Reintentar"; };
   $("#eInfo").innerHTML = `<span>${ic(n.ancla ? "ancla" : n.nocturna ? "luna" : "spark")}${capital(fechaLarga(n.creada))}, ${hora(n.creada)}</span>` + (n._etag ? `<button class="enl" id="eHist" type="button">${ic("deshacer")}Versiones</button>` : "")
@@ -1861,6 +2180,10 @@ function abrirEdicion(n, original){
   $("#eIA").innerHTML = cajaAsignacion(n) + (iaTxt ? `<div class="ia-caja">${ic("spark")}<div>${iaTxt}</div></div>` : "") + (ia() ? `<button class="enl" id="eOrdenar">${ic("spark")}${n.ia ? "Volver a ordenar con IA" : "Ordenar con IA"}</button>` : "")
     + (puedeTarjeta ? `<button class="enl" id="eATarjeta">${ic("user")}Es una tarjeta de visita: guardar sus datos</button>` : "")
     + (ia() && fuenteGuion(n).length >= 300 && (n.audio || n.transcripcion || fuenteGuion(n).length >= 1500) ? `<button class="enl" id="eGuion">${ic("lista")}${n.guion ? "Rehacer el guion" : "Convertir en guion: resumen, puntos clave y desarrollo"} ${chipPlus("guion")}</button>` : "");
+  if (!n.ancla && !n.tarjeta && relacionadasDe(n).length){
+    $("#eIA").insertAdjacentHTML("beforeend", `<button class="enl" id="eRelac">${ic("unir")}Hay notas relacionadas: ver y fusionar ${chipPlus("fusionar")}</button>`);
+    $("#eRelac").onclick = () => conPlus("fusionar", async () => { const c = notaDelEditor(); delete c._imagenes; Object.assign(editando, c); await guardarNotaLocal(editando); abrirRelacionadas(editando); });
+  }
   if ($("#eATarjeta")) $("#eATarjeta").onclick = async () => {
     const b = $("#eATarjeta"); b.disabled = true; b.innerHTML = ic("spark") + "Leyendo la tarjeta…";
     try { const c = notaDelEditor(); delete c._imagenes; Object.assign(editando, c); await convertirEnTarjeta(editando); cerrarHojas(); abrirEdicion(editando); refrescar();
@@ -1881,7 +2204,8 @@ function abrirEdicion(n, original){
     catch(e){ toast(e.message, "alerta", 5000); b.disabled = false; b.innerHTML = ic("spark") + "Ordenar con IA"; }
   };
   $("#eHecha").innerHTML = n.hecha ? ic("deshacer") + `<span class="largo">Marcar pendiente</span><span class="corto">Pendiente</span>` : ic("check") + `<span class="largo">Marcar hecha</span><span class="corto">Hecha</span>`;
-  $("#eHecha").title = n.hecha ? "Volver a dejarla pendiente" : "Marcar como hecha"; $("#eHecha").classList.toggle("hecha-on", !n.hecha);
+  $("#eHecha").title = n.hecha ? "Volver a dejarla pendiente" : n.repite ? "Marcar hecha: pasa a la siguiente vez" : "Marcar como hecha"; $("#eHecha").classList.toggle("hecha-on", !n.hecha);
+  $("#eHecha").classList.toggle("oculto", esDeConsulta(n));
   pintarOpciones(); pintarAdjEdicion();
   $("#eSugs").innerHTML = "";
   abrirHoja("#hEditar"); $("#hEditar").scrollTop = 0;
@@ -1905,6 +2229,7 @@ function contactosConocidos(){
 // Agenda del móvil: solo en memoria, mientras la app está abierta; nunca se sube a OneDrive
 let agenda = null, agendaT = 0;
 async function cargarAgenda(forzar = false){
+  agenda = null; return;   // Cuaderna ya no lee la agenda del móvil (política de contactos de Google Play): solo el selector del sistema
   if (!esApp() || lsGet("chispa.agendaSug") === false) return;
   if (!forzar && agenda && Date.now() - agendaT < 10 * 60000) return;
   try { const r = await nativo("ChispaNativo").contactos(); agenda = r.permiso ? (r.contactos || []) : null; agendaT = Date.now(); } catch(e){ agenda = null; }
@@ -2005,7 +2330,10 @@ function pintarAdjEdicion(){
 }
 $("#eInFoto").onchange = async () => { for (const f of $("#eInFoto").files) eAdj.nuevas.push(await reducirFoto(f)); $("#eInFoto").value = ""; pintarAdjEdicion(); };
 $("#eBorrar").onclick = () => { if (confirm(`¿Borrar esta nota? Irá a la Papelera de Cuaderna en tu ${nube()}.`)){ olvidarEdicion(); cerrarHojas(); borrarNota(editando); } };
-$("#eHecha").onclick = async () => { editando.hecha = !editando.hecha; editando.hechaEn = editando.hecha ? new Date().toISOString() : null; await guardarEdicion(); toast(editando.hecha ? "Hecha" : "Pendiente de nuevo"); };
+$("#eHecha").onclick = async () => {
+  if (editando.repite && !editando.hecha && $("#eRepite").value){ await guardarEdicion(); const n = editando, ant = completarRepetida(n); if (ant){ await guardarNotaLocal(n); refrescar();
+    return toast(`Hecha. La próxima, ${fechaRelativa(n.fecha).toLowerCase()}`, "repetir", 6000, async () => { deshacerRepetida(n, ant); await guardarNotaLocal(n); refrescar(); }); } }
+  editando.hecha = !editando.hecha; editando.hechaEn = editando.hecha ? new Date().toISOString() : null; await guardarEdicion(); toast(editando.hecha ? "Hecha" : "Pendiente de nuevo"); };
 $("#eGuardar").onclick = async () => { await guardarEdicion(); toast("Cambios guardados"); };
 $("#eCompartir").innerHTML = ic("compartir") + `<span class="largo">Compartir</span>`;
 $("#eCompartir").onclick = () => prepararEnviar();
@@ -2090,23 +2418,130 @@ const FUNCIONES_PLUS = {
   revision: ["Revisión de Cuaderna", "Encuentra notas olvidadas, repetidas, vacías y lo que más ocupa, para que tu cuaderno no crezca sin control"],
   jerarquia: ["Libretas dentro de libretas", "Organiza en varios niveles, como en OneNote"],
   tarjetasLote: ["Libreta a contactos", "Lee todas las tarjetas de visita de una libreta, te avisa de los datos dudosos y las pasa a tus contactos de una vez"],
+  exportarTarjetas: ["Exportar tarjetas a Excel", "Todas tus tarjetas de visita, o las de una libreta, en un Excel con la imagen de Cuaderna o en CSV para importarlas en Google Contactos u Outlook"],
+  vozExtra: ["Más notas de voz en una nota", "Añade nuevas grabaciones a una nota ya creada: cada una queda pasada a texto, con su fecha y hora, y con el audio adjunto"],
+  fusionar: ["Fusionar notas relacionadas", "Cuaderna encuentra notas que hablan de lo mismo y las junta en una sola, con todo su texto, listas y adjuntos"],
+  proyecto: ["Proyectos en orden", "En una libreta así, Hoy, Por hacer y el Tablero solo enseñan la siguiente tarea: al terminarla, aparece la próxima"],
+  tiempo: ["Tiempo estimado", "Apunta cuánto te llevará cada tarea (15 min, 1 hora, media jornada…) y busca lo que cabe en un rato corto. Marcar «5 min» para las Rápidas es gratis"],
+  foco: ["Modo foco", "Centra toda la app en una libreta y oculta lo demás mientras trabajas en ella"],
+  vistas: ["Mis vistas sin límite", "Guarda tantas combinaciones de filtros como quieras (sin Plus, hasta 3)"],
+  dictadoGuiado: ["Dictado guiado", "Ideal para el coche: al pulsar grabar, Cuaderna te pregunta en voz alta el asunto, los detalles y si hay tareas o fecha, y cada respuesta va a su sitio"],
   guion: ["Guion de tus grabaciones", "Convierte un audio largo, como una clase o una reunión, en un guion ordenado con resumen, puntos clave y todo el contenido"],
 };
 const plusExigido = () => !!acceso?.plusExigido;
-const esPlus = () => !plusExigido() || acceso?.plan === "plus" || acceso?.plan === "fundador" || !!acceso?.admin;
-const chipPlus = clave => `<span class="plus-chip" title="${plusExigido() ? "Función de Cuaderna Plus" : "Función de Cuaderna Plus, incluida gratis durante la prueba"}">Plus</span>`;
+const esPlus = () => !plusExigido() || acceso?.plan === "plus" || !!plusPagadoHasta() || acceso?.plan === "fundador" || !!acceso?.admin;
+const chipPlus = clave => `<span class="plus-chip" title="${plusExigido() ? "Función de Cuaderna Plus" : "Función de Cuaderna Plus, incluida gratis por ahora"}">Plus</span>`;
 function conPlus(clave, accion){ if (esPlus()) return accion(); abrirPlus(clave); }
+const URL_PLAY_SUSCRIPCIONES = "https://play.google.com/store/account/subscriptions?sku=cuaderna_plus&package=es.astillerosoftware.cuaderna";
+const URL_PLAY_FICHA = "https://play.google.com/store/apps/details?id=es.astillerosoftware.cuaderna";
+async function abrirFuera(url){
+  if (esApp()){ try { await nativo("ChispaNativo").abrirUrl({url}); return; } catch(e){} }
+  const w = window.open(url, "_blank", "noopener"); if (!w) location.href = url;
+}
+// En la app de Android, los enlaces a otras páginas (privacidad, condiciones, webs, correo, teléfono…) se abren
+// fuera, en el navegador o en su app, nunca dentro de Cuaderna: así nadie se queda en una página sin forma de volver.
+document.addEventListener("click", e => {
+  if (!esApp() || e.defaultPrevented) return;
+  const a = e.target.closest?.("a[href]"); if (!a || a.hasAttribute("download")) return;
+  const h = a.getAttribute("href") || ""; if (!h || h.startsWith("#") || /^(javascript|blob|data):/i.test(h)) return;
+  let u; try { u = new URL(h, location.href); } catch(err){ return; }
+  if (!/^(https?|mailto|tel):$/.test(u.protocol)) return;
+  if (u.origin === location.origin && u.pathname === location.pathname) return;   // la propia app (p. ej. ?n=…)
+  e.preventDefault(); e.stopPropagation(); abrirFuera(u.href);
+}, true);
+const fechaPlus = iso => new Date(iso).toLocaleDateString("es-ES", {day: "numeric", month: "long", year: "numeric"});
+const plusPagadoHasta = () => acceso?.plusHasta && Date.parse(acceso.plusHasta) > Date.now() ? acceso.plusHasta : "";
+// periodo de Google Play (P1M, P1Y, P1W…) en palabras
+const porPeriodo = p => ({P1W: "a la semana", P1M: "al mes", P3M: "cada 3 meses", P6M: "cada 6 meses", P1Y: "al año"})[p] || "";
+// Los planes que ve cada persona: los fundadores, los suyos (a mitad de precio); el resto, los normales.
+// En cada plan se usa la oferta especial si la hay (p. ej. un periodo de prueba) y si no, el precio base.
+function planesVisibles(lista){
+  const fund = !!acceso?.fundador, porPlan = {};
+  for (const o of lista || []){
+    if (o.plan.startsWith("fundador") !== fund) continue;
+    if (!porPlan[o.plan] || (o.oferta && !porPlan[o.plan].oferta)) porPlan[o.plan] = o;
+  }
+  return Object.values(porPlan).map(o => {
+    const fases = o.fases || [], ultima = fases[fases.length - 1] || {}, primera = fases[0] || {};
+    const prueba = fases.length > 1 && primera.micros === 0 ? (primera.periodo === "P1W" ? "1 semana" : primera.periodo === "P2W" ? "2 semanas" : primera.periodo === "P1M" ? "1 mes" : "") : "";
+    return {token: o.token, plan: o.plan, precio: ultima.precio, cada: porPeriodo(ultima.periodo), anual: ultima.periodo === "P1Y", micros: ultima.micros, prueba};
+  }).sort((a, b) => a.anual - b.anual);
+}
+// Comprueba un justificante de Google Play en el servidor. Devuelve true si ya tiene Plus.
+async function verificarPlus(tok){
+  try { await api("plus/verificar", {cuerpo: {token: tok}}); await comprobarAcceso(); return acceso?.plan === "plus"; }
+  catch(e){ toast(e.message || "No se pudo comprobar el pago", "alerta", 7000); return false; }
+}
+async function recuperarPlus(silencioso){
+  let r; try { r = await nativo("ChispaNativo").plusCompras(); } catch(e){ if (!silencioso) toast("No se pudo consultar Google Play", "alerta", 5000); return false; }
+  const l = (r?.compras || []).filter(c => c.pagada);
+  if (!l.length){ if (!silencioso) toast("Esta cuenta de Google Play no tiene ninguna suscripción de Plus", "alerta", 6000); return false; }
+  for (const c of l) if (await verificarPlus(c.token)) return true;
+  return false;
+}
 function abrirPlus(clave){
   estadistica("plus_ver");
   const f = FUNCIONES_PLUS[clave], fondo = document.createElement("div"); fondo.className = "elegir-coche";
-  fondo.innerHTML = `<div class="ec-caja plus-caja" role="dialog" aria-label="Cuaderna Plus"><h3>${f ? esc(f[0]) + " es de " : ""}Cuaderna <span class="plus-chip grande">Plus</span></h3>
-    <p>Cuaderna es gratis para anotar, organizar y recordar. Plus añade las herramientas para quien la usa a fondo:</p>
-    <ul class="plus-lista">${Object.entries(FUNCIONES_PLUS).map(([k, [t, d]]) => `<li class="${k === clave ? "on" : ""}"><b>${esc(t)}</b><small>${esc(d)}</small></li>`).join("")}</ul>
-    <p class="plus-nota">Importar de OneNote y Evernote es gratis para todos. Si algún día dejas Plus, no pierdes nada de lo que hayas creado.<br>Todavía no se puede contratar. Si te interesa, avísanos y serás de los primeros en tenerla.</p>
-    <div class="on-pie"><button class="btn sec" data-x>Ahora no</button><button class="btn" data-quiero>Me interesa</button></div></div>`;
+  const hasta = plusPagadoHasta(), fund = !!acceso?.fundador;
+  fondo.innerHTML = `<div class="ec-caja plus-caja" role="dialog" aria-label="Cuaderna Plus"><h3>${hasta ? "Tienes " : f ? esc(f[0]) + " es de " : ""}Cuaderna <span class="plus-chip grande">Plus</span></h3>
+    ${hasta ? `<p>Gracias por apoyar Cuaderna. Tienes todas las funciones, sin límite diario de IA ni de voz.</p>`
+      : `<p>Cuaderna es gratis para anotar, organizar y recordar. Plus añade las herramientas para quien la usa a fondo:</p>
+    <ul class="plus-lista">${Object.entries(FUNCIONES_PLUS).map(([k, [t, d]]) => `<li class="${k === clave ? "on" : ""}"><b>${esc(t)}</b><small>${esc(d)}</small></li>`).join("")}</ul>`}
+    <div class="plus-compra"></div></div>`;
   document.body.appendChild(fondo);
-  const cerrar = () => fondo.remove();
-  fondo.onclick = e => { if (e.target === fondo || e.target.closest("[data-x]")) cerrar(); if (e.target.closest("[data-quiero]")){ estadistica("plus_interes"); cerrar(); toast("¡Apuntado! Te avisaremos cuando Plus esté disponible", "check", 5000); } };
+  const zona = fondo.querySelector(".plus-compra"), cerrar = () => fondo.remove();
+  const pie = botones => `<div class="on-pie">${botones}</div>`;
+  const nota = t => `<p class="plus-nota">${t}</p>`;
+  const NOTA_BASE = "Importar de OneNote y Evernote es gratis para todos. Si algún día dejas Plus, no pierdes nada de lo que hayas creado.";
+  const meInteresa = texto => { zona.innerHTML = nota(NOTA_BASE + "<br>" + texto) + pie(`<button class="btn sec" data-x>Ahora no</button><button class="btn" data-quiero>Me interesa</button>`); };
+  fondo.onclick = async e => {
+    if (e.target === fondo || e.target.closest("[data-x]")) return cerrar();
+    if (e.target.closest("[data-quiero]")){ estadistica("plus_interes"); cerrar(); toast("¡Apuntado! Te avisaremos cuando Plus esté disponible", "check", 5000); return; }
+    if (e.target.closest("[data-gestionar]")) return abrirFuera(URL_PLAY_SUSCRIPCIONES);
+    if (e.target.closest("[data-ficha]")) return abrirFuera(URL_PLAY_FICHA);
+    if (e.target.closest("[data-conectar]")){ cerrar(); return irALogin(); }
+    const rec = e.target.closest("[data-recuperar]");
+    if (rec){ rec.disabled = true; rec.textContent = "Comprobando…"; if (await recuperarPlus(false)){ cerrar(); bienvenidaPlus(); } else { rec.disabled = false; rec.textContent = "Ya tengo Plus"; } return; }
+    const b = e.target.closest("[data-plan]"); if (!b) return;
+    zona.querySelectorAll("button").forEach(x => x.disabled = true); estadistica("plus_comprar");
+    try {
+      const r = await nativo("ChispaNativo").plusComprar({token: b.dataset.plan, cuenta: acceso?.cuentaPlay || ""});
+      if (r?.cancelado){ zona.querySelectorAll("button").forEach(x => x.disabled = false); return; }
+      if (r?.yaTiene){ if (await recuperarPlus(false)){ cerrar(); bienvenidaPlus(); } return; }
+      const l = (r?.compras || []);
+      if (l.some(c => !c.pagada)){ cerrar(); toast("El pago está pendiente en Google Play. En cuanto se complete, tendrás Plus", "alarma", 8000); return; }
+      for (const c of l) if (await verificarPlus(c.token)){ estadistica("plus_alta"); cerrar(); bienvenidaPlus(); return; }
+      zona.querySelectorAll("button").forEach(x => x.disabled = false);
+    } catch(err){ zona.querySelectorAll("button").forEach(x => x.disabled = false); toast(err.message || "No se pudo completar el pago", "alerta", 6000); }
+  };
+  // qué se puede hacer desde aquí
+  if (hasta){
+    zona.innerHTML = nota(`Pagado hasta el ${fechaPlus(hasta)}${acceso?.plusRenueva ? ", y se renueva solo" : ". No se renovará"}. Lo gestionas (cambiar de plan, cancelar) en Google Play.`)
+      + pie(`<button class="btn sec" data-x>Cerrar</button><button class="btn" data-gestionar>Gestionar</button>`);
+    return;
+  }
+  if (!token){ zona.innerHTML = nota("Para contratar Plus, conecta antes tu cuenta de Microsoft o Google: así Plus va contigo en todos tus dispositivos.") + pie(`<button class="btn sec" data-x>Ahora no</button><button class="btn" data-conectar>Conectar cuenta</button>`); return; }
+  if (!acceso?.plusPlay){ meInteresa("Todavía no se puede contratar. Si te interesa, avísanos y serás de los primeros en tenerla."); return; }
+  if (!esApp()){ zona.innerHTML = nota(NOTA_BASE + "<br>Plus se contrata desde la app de Cuaderna para Android, con Google Play. Una vez contratado, lo tienes también aquí y en todos tus dispositivos.") + pie(`<button class="btn sec" data-x>Cerrar</button><button class="btn" data-ficha>Abrir Google Play</button>`); return; }
+  zona.innerHTML = nota("Cargando precios de Google Play…");
+  nativo("ChispaNativo").plusPlanes().then(r => {
+    const planes = planesVisibles(r?.planes);
+    if (!planes.length){ meInteresa("Plus estará disponible muy pronto."); return; }
+    const mensual = planes.find(x => !x.anual), anual = planes.find(x => x.anual);
+    const ahorro = mensual && anual && mensual.micros ? Math.round((1 - anual.micros / (mensual.micros * 12)) * 100) : 0;
+    zona.innerHTML = (fund ? nota("<b>Precio de fundador:</b> como probaste Cuaderna desde el principio, ya tienes todas las funciones gratis con un uso diario de IA y voz. Si necesitas más, Plus sin límites te sale a mitad de precio.") : "")
+      + `<div class="plus-planes">${planes.map(x => `<button class="btn${x.anual ? "" : " sec"}" data-plan="${esc(x.token)}"><b>${esc(x.precio)}</b> ${esc(x.cada)}${x.anual && ahorro > 0 ? `<small>Ahorras un ${ahorro} %</small>` : ""}${x.prueba ? `<small>${esc(x.prueba)} gratis</small>` : ""}</button>`).join("")}</div>`
+      + nota(NOTA_BASE + " Se renueva solo y lo cancelas cuando quieras en Google Play. <a href=\"condiciones.html\" target=\"_blank\" rel=\"noopener\">Condiciones</a>.")
+      + pie(`<button class="btn sec" data-recuperar>Ya tengo Plus</button><button class="btn sec" data-x>Ahora no</button>`);
+  }).catch(err => {
+    const viejo = /not implemented|not a function|is not available/i.test(err?.message || "");
+    if (viejo) zona.innerHTML = nota("Para contratar Plus, actualiza Cuaderna desde Google Play.") + pie(`<button class="btn sec" data-x>Ahora no</button><button class="btn" data-ficha>Actualizar</button>`);
+    else meInteresa(esc(err?.message || "Google Play no está disponible ahora mismo."));
+  });
+}
+function bienvenidaPlus(){
+  toast("¡Bienvenido a Cuaderna Plus! Ya tienes todas las funciones, sin límite diario", "spark", 7000);
+  pintarNav?.(); if (vista === "ajustes") pintarAjustes();
 }
 // Tope diario de IA o voz del plan gratis o de fundador: se avisa una vez al día, con la puerta a Plus
 function avisarLimite(que){
@@ -2166,15 +2601,26 @@ async function enviarSugerencia(s){ await api("sugerencia", {cuerpo: s}); }
 $("#sgEnviar").onclick = async () => {
   const texto = $("#sgTexto").value.trim(); if (!texto){ toast("Escribe tu sugerencia", "alerta"); return; }
   const s = {tipo: sgTipo, texto, version: VERSION + (esApp() ? ` · app ${infoApp?.version || ""}` : ""), dispositivo: (disp.terminal || "") + " · " + navigator.userAgent.slice(0, 60)};
-  if (!apiBase()){ toast("Las sugerencias aún no están activadas", "alerta", 4000); return; }
+  // sin cuenta no hay forma de identificarse ante el servidor: se manda por correo
+  if (!apiBase() || !token){ sugerenciaPorCorreo(s); return; }
   const b = $("#sgEnviar"); b.disabled = true;
   try { await enviarSugerencia(s); toast("¡Gracias! Sugerencia enviada", "check", 3500); }
-  catch(e){ lsSet("chispa.sugPend", [...(lsGet("chispa.sugPend") || []), s]); toast("Sin conexión: se enviará más tarde", "nube", 4000); }
+  catch(e){
+    b.disabled = false;
+    // el servidor ha contestado con un error: se dice cuál y se ofrece el correo, sin perder el texto
+    if (e.status && e.status !== 429 && e.status < 500){ toast(`No se pudo enviar (${e.message}). Te abro el correo para que nos llegue igual`, "alerta", 6000); sugerenciaPorCorreo(s); return; }
+    lsSet("chispa.sugPend", [...(lsGet("chispa.sugPend") || []), s]); toast("Sin conexión: se enviará sola en cuanto vuelva", "nube", 4500);
+  }
   finally { b.disabled = false; }
   localStorage.removeItem("chispa.sugBorrador"); $("#sgTexto").value = ""; cerrarHojas();
 };
+function sugerenciaPorCorreo(s){
+  const asunto = `Sugerencia para Cuaderna (${s.tipo || "idea"})`, cuerpo = `${s.texto}\n\n—\nCuaderna ${s.version}`;
+  abrirFuera(`mailto:hola@astillerosoftware.es?subject=${encodeURIComponent(asunto)}&body=${encodeURIComponent(cuerpo)}`);
+  localStorage.removeItem("chispa.sugBorrador"); $("#sgTexto").value = ""; cerrarHojas();
+}
 async function enviarSugerenciasPendientes(){
-  const l = lsGet("chispa.sugPend") || []; if (!l.length || !apiBase()) return;
+  const l = lsGet("chispa.sugPend") || []; if (!l.length || !apiBase() || !token || !navigator.onLine) return;
   const quedan = []; for (const s of l){ try { await enviarSugerencia(s); } catch(e){ quedan.push(s); } }
   lsSet("chispa.sugPend", quedan);
 }
@@ -2229,7 +2675,7 @@ function cajaAsignacion(n){
 
 /* ================= WhatsApp a los implicados en la nota ================= */
 // Número en formato internacional sin «+» (lo que entiende WhatsApp); los móviles españoles de 9 cifras llevan 34 delante
-const waNum = t => { let d = String(t || "").trim().replace(/[^\d+]/g, ""); if (d.startsWith("+")) d = d.slice(1); else if (d.startsWith("00")) d = d.slice(2); else if (/^[6789]\d{8}$/.test(d)) d = "34" + d; return d.replace(/\D/g, ""); };
+const waNum = t => { let d = String(t || "").trim().replace(/[^\d+]/g, ""); if (d.startsWith("+")) d = d.slice(1); else if (d.startsWith("00")) d = d.slice(2); else d = conPrefijo(d.replace(/\D/g, "")); return d.replace(/\D/g, ""); };
 const waValido = d => d.length >= 10 && d.length <= 15;
 const escRx = s => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 // Teléfonos de las tarjetas de visita guardadas (el móvil primero)
@@ -2403,6 +2849,24 @@ function pintarCanal(){
   $("#asRec").innerHTML = asPersonas.filter(p => wa ? true : p.e).map((p, i) => `<button class="opc" data-asr="${asPersonas.indexOf(p)}" type="button">${esc(p.n || p.e || p.tel)}${!wa || p.tel ? "" : "<small>sin móvil</small>"}</button>`).join("");
   $("#asRec").classList.toggle("oculto", !$("#asRec").innerHTML);
 }
+// Sugerir «pasar la nota» cuando es una tarea para otra persona: así se descubre sin buscarlo en Compartir.
+// Se quita por nota con la ✕; tras 5 veces quitada, no se vuelve a sugerir (sigue en Compartir).
+function pintarPasarSug(n){
+  const caja = $("#ePasarSug"), quien = n?.para?.nombre || "";
+  const no = lsGet("chispa.sugPasarNo") || [];
+  const ver = quien && norm(quien) !== norm(config.miNombre || "") && n.tipo === "tarea" && !n.hecha && !n.asignada && !enAlmacen(n)
+    && no !== true && !(Array.isArray(no) && no.includes(n.id));
+  caja.classList.toggle("oculto", !ver); if (!ver) return;
+  caja.innerHTML = `${ic("flecha")}<span><b>¿Se la pasas a ${esc(quien)}?</b> Le llega por WhatsApp, la ve sin instalar nada y te avisa cuando la termine.</span><button class="btn" type="button" data-ps="si">Pasársela</button><button class="wa-x" type="button" data-ps="no" aria-label="Ahora no">${ic("x")}</button>`;
+}
+$("#ePasarSug").addEventListener("click", e => {
+  const b = e.target.closest("[data-ps]"); if (!b) return;
+  if (b.dataset.ps === "si"){ abrirAsignar(); return; }
+  let no = lsGet("chispa.sugPasarNo") || []; if (!Array.isArray(no)) no = [];
+  no.push(editando?.id); $("#ePasarSug").classList.add("oculto");
+  if (no.length >= 5){ lsSet("chispa.sugPasarNo", true); toast("Vale, no te lo sugiero más. Lo tienes en el botón de compartir", "flecha", 4000); }
+  else lsSet("chispa.sugPasarNo", no.slice(-50));
+});
 async function abrirAsignar(){
   cerrarHojaEnviar();
   asPersonas = personasParaPasar(notaDelEditor());
@@ -2829,6 +3293,10 @@ async function guardarEdicion(){
   const tit = $("#eTitulo").value.trim(); if (tit) n.titulo = tit; else delete n.titulo;
   n.para = {categoria: $("#eCat").value, nombre: $("#eNombre").value.trim()}; n.fecha = $("#eFecha").value || null;
   n.hora = $("#eHora").value || null; if (n.hora && !n.fecha) n.fecha = hoyISO();
+  if ($("#eInicio").value) n.inicio = $("#eInicio").value; else delete n.inicio;
+  if ($("#eDuracion").value) n.duracion = +$("#eDuracion").value; else delete n.duracion;
+  if ($("#eAntes").value !== "") n.avisoAntes = +$("#eAntes").value; else delete n.avisoAntes;
+  if ($("#eRepite").value){ n.repite = $("#eRepite").value; if (!n.fecha) n.fecha = n.inicio && n.inicio > hoyISO() ? n.inicio : hoyISO(); } else delete n.repite;
   if (eImp) n.importante = true; else delete n.importante;
   if (eDonde) n.donde = eDonde; else delete n.donde;
   if (eAlgun && !n.fecha) n.algunDia = true; else delete n.algunDia;
@@ -2904,11 +3372,11 @@ function wavPCM(muestras, sr){
 }
 async function reconocer(wav){
   if (!vozPropia()){
-    const r = await api("voz", {cuerpo: wav, tipo: "audio/wav", crudo: true});
+    const r = await api("voz?idioma=" + idiomaVoz(), {cuerpo: wav, tipo: "audio/wav", crudo: true});
     if (!r.ok){ let j = {}; try { j = await r.json(); } catch(e){} if (j.limite) avisarLimite("voz"); throw new Error(j.error || `Voz (${r.status})`); }
     const j = await r.json(); return j.RecognitionStatus === "Success" ? (j.DisplayText || "") : "";
   }
-  const url = `https://${config.voz.region}.stt.speech.microsoft.com/speech/recognition/conversation/cognitiveservices/v1?language=es-ES&format=simple`;
+  const url = `https://${config.voz.region}.stt.speech.microsoft.com/speech/recognition/conversation/cognitiveservices/v1?language=${idiomaVoz()}&format=simple`;
   let r;
   try { r = await fetch(url, {method: "POST", headers: {"Ocp-Apim-Subscription-Key": config.voz.clave, "Content-Type": "audio/wav; codecs=audio/pcm; samplerate=16000", "Accept": "application/json"}, body: wav}); }
   catch(e){ return reconocerSDK(wav); }                    // si el navegador bloquea la llamada directa, se usa el kit oficial de Microsoft
@@ -2920,7 +3388,7 @@ async function reconocer(wav){
 async function reconocerSDK(wav){
   if (!window.SpeechSDK) await new Promise((ok, ko) => { const s = document.createElement("script");
     s.src = "lib/speech-sdk-1.40.0.min.js"; s.onload = ok; s.onerror = () => ko(new Error("No se pudo conectar con Azure Speech")); document.head.appendChild(s); });
-  const S = window.SpeechSDK, cfg = S.SpeechConfig.fromSubscription(config.voz.clave, config.voz.region); cfg.speechRecognitionLanguage = "es-ES";
+  const S = window.SpeechSDK, cfg = S.SpeechConfig.fromSubscription(config.voz.clave, config.voz.region); cfg.speechRecognitionLanguage = idiomaVoz();
   const rec = new S.SpeechRecognizer(cfg, S.AudioConfig.fromWavFileInput(new File([wav], "nota.wav", {type: "audio/wav"})));
   return new Promise((ok, ko) => { const partes = [];
     rec.recognized = (_, e) => { if (e.result.reason === S.ResultReason.RecognizedSpeech && e.result.text) partes.push(e.result.text); };
@@ -2939,6 +3407,10 @@ let transcribiendo = false;
 async function transcribirNota(n, forzar = false){
   try {
     const b = await idb.blob(n.audio) || await descargarRuta(n.audio);
+    if (n.guiado?.cortes?.length){
+      const partes = []; for (const w of await wavsDeCortes(b, n.guiado.cortes)) partes.push(w ? await reconocer(w) : "");
+      aplicarGuiado(n, partes); delete n._transcribir; delete n._intentosT; await guardarNotaLocal(n); refrescar(); return true;
+    }
     const texto = await transcribirAudio(b);
     n.transcripcion = texto || "(sin voz reconocible)";
     if (texto && !n.texto){
@@ -3362,7 +3834,10 @@ $("#tjUsar").onclick = async () => {
   try { TJ.caras[TJ.lado] = enderezar(TJ.foto, TJ.quad); TJ.foto = null; pasoTarjeta("datos"); leerTarjeta(); }   // con el reverso, completa lo que falte (dirección, web…)
   finally { b.disabled = false; b.textContent = "Usar"; }
 };
-$("#tjCerrar").onclick = () => { if (TJ.modo === "doc" ? (DOC.paginas.length || TJ.foto) && !confirm("¿Descartar este documento?") : (TJ.caras.frontal || TJ.foto) && !confirm("¿Descartar esta tarjeta?")) return; cerrarTarjeta(); };
+$("#tjCerrar").onclick = () => {
+  // escaneando la página siguiente: la ✕ vuelve a las páginas ya hechas, sin perderlas
+  if (TJ.modo === "doc" && DOC.paginas.length && $("#tjPaginas").classList.contains("oculto")){ TJ.foto = null; pasoTarjeta("paginas"); return; }
+  if (TJ.modo === "doc" ? (DOC.paginas.length || TJ.foto) && !confirm(DOC.paginas.length > 1 ? `¿Descartar las ${DOC.paginas.length} páginas escaneadas?` : "¿Descartar este documento?") : (TJ.caras.frontal || TJ.foto) && !confirm("¿Descartar esta tarjeta?")) return; cerrarTarjeta(); };
 function pintarDatosTarjeta(){
   const cara = (lado, t) => TJ.caras[lado]
     ? `<div class="tj-cara"><img src="${TJ.caras[lado].toDataURL("image/jpeg", .8)}" alt="${t}"><span>${t}</span><button class="enl" data-rehacer="${lado}">Repetir</button></div>`
@@ -3512,10 +3987,10 @@ async function enriquecerNota(n){
   const texto = [n.titulo ? "Título: " + n.titulo : "", n.texto || "", n.transcripcion && n.transcripcion !== n.texto ? "Dictado: " + n.transcripcion : ""].filter(Boolean).join("\n").slice(0, 6000);
   const sistema = `Eres el asistente de Cuaderna, una app de notas para el día a día.${sobreMi() ? " Sobre quien la usa: " + sobreMi() : ""} Hoy es ${hoyLargo()}.
 Analiza la nota (y sus fotos, si las hay) y responde SOLO con un JSON con estas claves:
-"titulo": título breve y concreto en español (máx. 60 caracteres), sin comillas;
+"titulo": título claro que resuma el asunto principal en 3 a 8 palabras (máx. 60 caracteres), como lo apuntaría la persona en su agenda: de qué va y con quién o con qué (p. ej. «Presupuesto de bandejas para Cumbre», «Visita a la obra de Tomares»). Nunca empieces por «Nota», «Recordar», «Apuntar» ni por la fecha; sin comillas;
 "resumen": 1-2 frases si el texto es largo o confuso (más de 3 frases); si no, "";
-"tareas": lista de acciones concretas que se deducen (verbo en infinitivo, máx. 8); [] si no hay;
-"tipo": "tarea", "idea", "recordatorio" o "nota";
+"tareas": SOLO las acciones que la persona dice claramente que tiene que hacer ella («tengo que…», «hay que…», «llamar a…», «mandar…»), en infinitivo y máx. 8. NO conviertas en tareas la información, el contexto, lo que ya ha pasado, lo que tienen que hacer otros, las opiniones ni las ideas. Si la nota es solo información o hay una única acción, devuelve []. Ante la duda, [];
+"tipo": "tarea" solo si la nota es sobre todo algo que la persona tiene que hacer; "recordatorio" si hay que acordarse de algo en un momento concreto; "idea" si es una ocurrencia; "nota" para información, apuntes o contexto (en la duda, "nota");
 "para": {"nombre": persona o empresa a la que se refiere, usando EXACTAMENTE el nombre de la lista de contactos si coincide, "categoria": ${catsVisibles().map(c => `"${c[0]}"`).join(", ")} o "" (persona = alguien; asunto = un tema, proyecto o empresa que agrupa notas)};
 "fecha": "AAAA-MM-DD" si se menciona un día concreto o relativo (mañana, el jueves…), si no "";
 "hora": "HH:MM" o "";
@@ -3640,6 +4115,111 @@ function avisosContacto(d, todos = []){
   const otro = todos.find(o => o.d !== d && [...partirVarios(o.d.email).map(norm), ...[...partirVarios(o.d.movil), ...partirVarios(o.d.telefono)].map(cifras)].some(k => claves.includes(k)));
   if (otro) av.push(`Repetido con ${otro.d.persona || otro.d.empresa || "otra tarjeta"}`);
   return av;
+}
+// ---------- exportar tarjetas de visita: Excel con la imagen de Cuaderna y CSV para Google Contactos y Outlook (Plus) ----------
+function partirNombrePersona(p){ const w = String(p || "").trim().split(/\s+/).filter(Boolean); const k = w.length >= 4 ? 2 : 1; return [w.slice(0, k).join(" "), w.slice(k).join(" ")]; }
+const webCompleta = w => !w ? "" : /^https?:\/\//i.test(w) ? w : "https://" + w;
+function filasTarjetas(lista){
+  return lista.map(({n, d}) => { const [nombre, apellidos] = partirNombrePersona(d.persona); const c = n.carpeta && archivadores().find(x => x.id === n.carpeta);
+    return {nombre, apellidos, d, movil: partirVarios(d.movil), tel: partirVarios(d.telefono), email: partirVarios(d.email), libreta: c ? rutaLib(c).map(r => r.nombre).join(" › ") : "", fecha: new Date(n.creada).toLocaleDateString("es-ES")}; });
+}
+const COLS_TARJETAS = [["Nombre", 16], ["Apellidos", 20], ["Empresa", 24], ["Cargo", 20], ["Móvil", 15], ["Teléfono", 15], ["Correo", 28], ["Web", 24], ["Dirección", 34], ["Libreta", 22], ["Escaneada", 11]];
+const filaVista = f => [f.nombre, f.apellidos, f.d.empresa, f.d.cargo, f.movil.join(" / "), f.tel.join(" / "), f.email.join(" / "), f.d.web, f.d.direccion, f.libreta, f.fecha];
+// Columnas que reconoce la importación de Google Contactos (contacts.google.com › Importar)
+const CAB_GOOGLE = ["First Name", "Middle Name", "Last Name", "Organization Name", "Organization Title", "E-mail 1 - Label", "E-mail 1 - Value", "E-mail 2 - Label", "E-mail 2 - Value",
+  "Phone 1 - Label", "Phone 1 - Value", "Phone 2 - Label", "Phone 2 - Value", "Address 1 - Label", "Address 1 - Formatted", "Website 1 - Label", "Website 1 - Value", "Notes", "Labels"];
+const filaGoogle = f => [f.nombre, "", f.apellidos, f.d.empresa, f.d.cargo, f.email[0] ? "Work" : "", f.email[0], f.email[1] ? "Work" : "", f.email[1],
+  f.movil[0] ? "Mobile" : f.tel[0] ? "Work" : "", f.movil[0] || f.tel[0], f.movil[0] && f.tel[0] ? "Work" : "", f.movil[0] ? f.tel[0] : f.tel[1],
+  f.d.direccion ? "Work" : "", f.d.direccion, f.d.web ? "Work" : "", webCompleta(f.d.web), `Tarjeta de visita guardada en Cuaderna (${f.fecha})${f.libreta ? " · " + f.libreta : ""}`, "* myContacts ::: Cuaderna"];
+// Columnas que reconoce la importación de Outlook (Outlook.com y Outlook para Windows, archivo CSV)
+const CAB_OUTLOOK = ["First Name", "Middle Name", "Last Name", "Company", "Job Title", "E-mail Address", "E-mail 2 Address", "Mobile Phone", "Business Phone", "Business Phone 2", "Business Street", "Web Page", "Notes", "Categories"];
+const filaOutlook = f => [f.nombre, "", f.apellidos, f.d.empresa, f.d.cargo, f.email[0], f.email[1], f.movil[0], f.tel[0], f.tel[1] || f.movil[1], f.d.direccion, webCompleta(f.d.web),
+  `Tarjeta de visita guardada en Cuaderna (${f.fecha})${f.libreta ? " · " + f.libreta : ""}`, "Cuaderna"];
+function csvDe(cab, filas){
+  const q = v => { const t = String(v ?? "").replace(/\r?\n/g, " "); return /[",;\n]/.test(t) || t !== t.trim() ? `"${t.replace(/"/g, '""')}"` : t; };
+  return "\ufeff" + [cab, ...filas].map(r => r.map(q).join(",")).join("\r\n") + "\r\n";
+}
+// Excel (.xlsx) hecho a mano con JSZip: hoja «Tarjetas» con la imagen de Cuaderna y dos hojas listas para importar
+async function xlsxTarjetas(filas, titulo){
+  const JSZip = await cargarJsZip(), z = new JSZip();
+  const x = t => String(t ?? "").replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+  const col = i => { let s = ""; i++; while (i){ const m = (i - 1) % 26; s = String.fromCharCode(65 + m) + s; i = Math.floor((i - 1) / 26); } return s; };
+  const celda = (r, c, v, st) => `<c r="${col(c)}${r}" t="inlineStr"${st ? ` s="${st}"` : ""}><is><t xml:space="preserve">${x(v)}</t></is></c>`;
+  const vacia = (r, c, st) => `<c r="${col(c)}${r}" s="${st}"/>`;
+  const hoja = ({anchos, filasXml, congelar, filtro, dibujo}) => `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheetPr><pageSetUpPr fitToPage="1"/></sheetPr>
+<sheetViews><sheetView workbookViewId="0" showGridLines="0">${congelar ? `<pane ySplit="${congelar}" topLeftCell="A${congelar + 1}" activePane="bottomLeft" state="frozen"/>` : ""}</sheetView></sheetViews>
+<cols>${anchos.map((w, i) => `<col min="${i + 1}" max="${i + 1}" width="${w}" customWidth="1"/>`).join("")}</cols>
+<sheetData>${filasXml.join("")}</sheetData>${filtro ? `<autoFilter ref="${filtro}"/>` : ""}<pageMargins left="0.5" right="0.5" top="0.6" bottom="0.6" header="0.3" footer="0.3"/><pageSetup orientation="landscape" fitToWidth="1" fitToHeight="0"/>${dibujo ? `<drawing r:id="rId1"/>` : ""}</worksheet>`;
+  // Hoja 1: Tarjetas, con franja de título, logotipo y cabecera en rojo lacre
+  const n = COLS_TARJETAS.length, ult = col(n - 1), f1 = [];
+  f1.push(`<row r="1" ht="34" customHeight="1">${vacia(1, 0, 6)}${celda(1, 1, "Cuaderna · Tarjetas de visita", 1)}${Array.from({length: n - 2}, (_, i) => vacia(1, i + 2, 6)).join("")}</row>`);
+  f1.push(`<row r="2" ht="20" customHeight="1">${vacia(2, 0, 6)}${celda(2, 1, `${titulo} · ${filas.length} ${filas.length === 1 ? "tarjeta" : "tarjetas"} · exportado el ${new Date().toLocaleDateString("es-ES")}`, 2)}${Array.from({length: n - 2}, (_, i) => vacia(2, i + 2, 6)).join("")}</row>`);
+  f1.push(`<row r="3" ht="8" customHeight="1"/>`);
+  f1.push(`<row r="4" ht="24" customHeight="1">${COLS_TARJETAS.map(([t], i) => celda(4, i, t, 3)).join("")}</row>`);
+  filas.forEach((f, k) => { const r = k + 5; f1.push(`<row r="${r}">${filaVista(f).map((v, i) => celda(r, i, v, k % 2 ? 5 : 4)).join("")}</row>`); });
+  f1.push(`<row r="${filas.length + 6}">${celda(filas.length + 6, 0, "Cuaderna, una app de Astillero Software · Para importar en Google Contactos u Outlook usa sus hojas o los archivos CSV.", 7)}</row>`);
+  const sencilla = (cab, conv) => [`<row r="1">${cab.map((t, i) => celda(1, i, t, 3)).join("")}</row>`, ...filas.map((f, k) => `<row r="${k + 2}">${conv(f).map((v, i) => celda(k + 2, i, v, 4)).join("")}</row>`)];
+  z.file("xl/worksheets/sheet1.xml", hoja({anchos: COLS_TARJETAS.map(c => c[1]), filasXml: f1, congelar: 4, filtro: `A4:${ult}${Math.max(4, filas.length + 4)}`, dibujo: true}));
+  z.file("xl/worksheets/sheet2.xml", hoja({anchos: CAB_GOOGLE.map(() => 18), filasXml: sencilla(CAB_GOOGLE, filaGoogle), congelar: 1}));
+  z.file("xl/worksheets/sheet3.xml", hoja({anchos: CAB_OUTLOOK.map(() => 18), filasXml: sencilla(CAB_OUTLOOK, filaOutlook), congelar: 1}));
+  // logotipo de Cuaderna en la esquina
+  let logo = null; try { logo = await (await fetch("icon-192.png")).arrayBuffer(); } catch(e){}
+  if (logo){
+    z.file("xl/media/logo.png", logo);
+    z.file("xl/worksheets/_rels/sheet1.xml.rels", `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/drawing" Target="../drawings/drawing1.xml"/></Relationships>`);
+    z.file("xl/drawings/_rels/drawing1.xml.rels", `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="../media/logo.png"/></Relationships>`);
+    z.file("xl/drawings/drawing1.xml", `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><xdr:wsDr xmlns:xdr="http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">
+<xdr:oneCellAnchor><xdr:from><xdr:col>0</xdr:col><xdr:colOff>95250</xdr:colOff><xdr:row>0</xdr:row><xdr:rowOff>47625</xdr:rowOff></xdr:from><xdr:ext cx="514350" cy="514350"/>
+<xdr:pic><xdr:nvPicPr><xdr:cNvPr id="2" name="Cuaderna"/><xdr:cNvPicPr><a:picLocks noChangeAspect="1"/></xdr:cNvPicPr></xdr:nvPicPr><xdr:blipFill><a:blip r:embed="rId1"/><a:stretch><a:fillRect/></a:stretch></xdr:blipFill>
+<xdr:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="514350" cy="514350"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></xdr:spPr></xdr:pic><xdr:clientData/></xdr:oneCellAnchor></xdr:wsDr>`);
+  } else z.file("xl/worksheets/sheet1.xml", z.files["xl/worksheets/sheet1.xml"] ? (await z.file("xl/worksheets/sheet1.xml").async("string")).replace(`<drawing r:id="rId1"/>`, "") : "");
+  z.file("xl/styles.xml", `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
+<fonts count="4"><font><sz val="11"/><color rgb="FF2B2118"/><name val="Calibri"/></font><font><b/><sz val="11"/><color rgb="FFFFFFFF"/><name val="Calibri"/></font><font><b/><sz val="18"/><color rgb="FFA8322D"/><name val="Georgia"/></font><font><sz val="10"/><color rgb="FF7A6E62"/><name val="Calibri"/></font></fonts>
+<fills count="5"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FFA8322D"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FFFAF5EC"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FFF4ECDF"/></patternFill></fill></fills>
+<borders count="2"><border/><border><bottom style="thin"><color rgb="FFE3D8C6"/></bottom></border></borders>
+<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>
+<cellXfs count="8"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/>
+<xf numFmtId="0" fontId="2" fillId="4" borderId="0" applyFont="1" applyFill="1" applyAlignment="1"><alignment vertical="center"/></xf>
+<xf numFmtId="0" fontId="3" fillId="4" borderId="0" applyFont="1" applyFill="1" applyAlignment="1"><alignment vertical="top"/></xf>
+<xf numFmtId="0" fontId="1" fillId="2" borderId="0" applyFont="1" applyFill="1" applyAlignment="1"><alignment vertical="center" wrapText="1"/></xf>
+<xf numFmtId="49" fontId="0" fillId="0" borderId="1" applyNumberFormat="1" applyBorder="1" applyAlignment="1"><alignment vertical="top" wrapText="1"/></xf>
+<xf numFmtId="49" fontId="0" fillId="3" borderId="1" applyNumberFormat="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment vertical="top" wrapText="1"/></xf>
+<xf numFmtId="0" fontId="0" fillId="4" borderId="0" applyFill="1"/>
+<xf numFmtId="0" fontId="3" fillId="0" borderId="0" applyFont="1"/></cellXfs>
+<cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>`);
+  const hojas = ["Tarjetas", "Google Contactos", "Outlook"];
+  z.file("xl/workbook.xml", `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets>${hojas.map((h, i) => `<sheet name="${h}" sheetId="${i + 1}" r:id="rId${i + 1}"/>`).join("")}</sheets><definedNames><definedName name="_xlnm._FilterDatabase" localSheetId="0" hidden="1">'Tarjetas'!$A$4:$${ult}$${Math.max(4, filas.length + 4)}</definedName></definedNames></workbook>`);
+  z.file("xl/_rels/workbook.xml.rels", `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${hojas.map((h, i) => `<Relationship Id="rId${i + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet${i + 1}.xml"/>`).join("")}<Relationship Id="rId9" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>`);
+  z.file("_rels/.rels", `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/package/2006/relationships/metadata/core-properties" Target="docProps/core.xml"/></Relationships>`);
+  z.file("docProps/core.xml", `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:dcterms="http://purl.org/dc/terms/" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"><dc:title>Cuaderna · Tarjetas de visita</dc:title><dc:creator>Cuaderna · Astillero Software</dc:creator><dcterms:created xsi:type="dcterms:W3CDTF">${new Date().toISOString().slice(0, 19)}Z</dcterms:created></cp:coreProperties>`);
+  z.file("[Content_Types].xml", `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Default Extension="png" ContentType="image/png"/>
+<Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>${hojas.map((h, i) => `<Override PartName="/xl/worksheets/sheet${i + 1}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>`).join("")}
+<Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>${logo ? `<Override PartName="/xl/drawings/drawing1.xml" ContentType="application/vnd.openxmlformats-officedocument.drawing+xml"/>` : ""}<Override PartName="/docProps/core.xml" ContentType="application/vnd.openxmlformats-package.core-properties+xml"/></Types>`);
+  return z.generateAsync({type: "blob", mimeType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", compression: "DEFLATE"});
+}
+// Elegir formato y entregar el archivo. «c» = libreta (con las de dentro) o null = todas las tarjetas
+function abrirExportarTarjetas(c){
+  const rama = c ? descendientes(c.id) : null;
+  const lista = deNotas().filter(n => n.tarjeta && !n._borrar && (!rama || rama.has(n.carpeta))).sort((a, b) => b.creada.localeCompare(a.creada)).map(n => ({n, d: datosContacto(n)})).filter(x => x.d.persona || x.d.empresa);
+  if (!lista.length){ toast(c ? "En esta libreta no hay tarjetas de visita" : "Aún no tienes tarjetas de visita", "user", 4000); return; }
+  const titulo = c ? c.nombre : "Todas las tarjetas", base = "Cuaderna - Tarjetas" + (c ? " - " + nombreSeguro(c.nombre) : ""), filas = filasTarjetas(lista);
+  const fondo = document.createElement("div"); fondo.className = "elegir-coche";
+  fondo.innerHTML = `<div class="ec-caja" role="dialog" aria-label="Exportar tarjetas"><h3>${ic("user")}Exportar ${lista.length} ${lista.length === 1 ? "tarjeta" : "tarjetas"}</h3><p>${esc(titulo)}</p>
+    <button class="bl-op" data-fmt="xlsx"><b>Excel con la imagen de Cuaderna</b><small>Para verlas, filtrarlas y compartirlas. Trae también las hojas «Google Contactos» y «Outlook» ya preparadas.</small></button>
+    <button class="bl-op" data-fmt="google"><b>CSV para Google Contactos</b><small>En contacts.google.com › Importar. Quedan en la etiqueta «Cuaderna».</small></button>
+    <button class="bl-op" data-fmt="outlook"><b>CSV para Outlook</b><small>En Outlook › Contactos › Importar contactos. Quedan en la categoría «Cuaderna».</small></button>
+    <div class="on-pie"><button class="btn sec" data-x>Cancelar</button></div></div>`;
+  document.body.appendChild(fondo);
+  fondo.onclick = async e => {
+    if (e.target === fondo || e.target.closest("[data-x]")) return fondo.remove();
+    const b = e.target.closest("[data-fmt]"); if (!b) return; fondo.remove(); estadistica("tarjetas_export");
+    try {
+      if (b.dataset.fmt === "xlsx"){ toast("Preparando el Excel…", "doc", 2000); await compartirArchivo(await xlsxTarjetas(filas, titulo), base + ".xlsx", "Tarjetas de visita"); }
+      else if (b.dataset.fmt === "google") await compartirArchivo(new Blob([csvDe(CAB_GOOGLE, filas.map(filaGoogle))], {type: "text/csv"}), base + " - Google.csv", "Tarjetas para Google Contactos");
+      else await compartirArchivo(new Blob([csvDe(CAB_OUTLOOK, filas.map(filaOutlook))], {type: "text/csv"}), base + " - Outlook.csv", "Tarjetas para Outlook");
+    } catch(err){ toast("No se pudo exportar: " + (err.message || err), "alerta", 5000); }
+  };
 }
 function revisarContactos(lista, nombreLib){
   const fondo = document.createElement("div"); fondo.className = "elegir-coche";
@@ -3925,11 +4505,174 @@ $("#eEtqIn").addEventListener("blur", e => { if (e.target.value.trim()) anadirEt
 for (const id of ["#eTexto", "#eTitulo", "#eRico"]) $(id).addEventListener("input", () => { clearTimeout(pintarEtqEdicion.t); pintarEtqEdicion.t = setTimeout(pintarEtqEdicion, 300); });
 $("#eEtq").addEventListener("click", e => { const b = e.target.closest("[data-etqx]"); if (b){ eEtq.splice(+b.dataset.etqx, 1); pintarEtqEdicion(); guardarEdicionPronto(); } });
 
+// ---------- más notas de voz en una nota ya creada (Plus) ----------
+// Cada grabación queda adjunta como audio y su texto se añade al final de la nota, encabezado con la fecha y la hora.
+async function grabarVozEnNota(){
+  if (!editando) return;
+  let stream; try { stream = await navigator.mediaDevices.getUserMedia({audio: true}); }
+  catch(e){ toast("No puedo usar el micrófono. Revisa el permiso del navegador.", "alerta", 4000); return; }
+  const trozos = [], t0 = Date.now(), r = new MediaRecorder(stream);
+  r.ondataavailable = e => e.data.size && trozos.push(e.data);
+  const fin = new Promise(res => r.onstop = res);
+  const fondo = document.createElement("div"); fondo.className = "elegir-coche";
+  fondo.innerHTML = `<div class="ec-caja vz-caja" role="dialog" aria-label="Grabar una nota de voz"><h3><span class="vz-punto"></span>Grabando</h3><p class="vz-t">0:00</p>
+    <p class="vz-ayuda">Se añadirá al final de la nota con la fecha y la hora${voz() ? ", ya pasada a texto" : ""}, y el audio quedará adjunto.</p>
+    <div class="on-pie"><button class="btn sec" type="button" data-vzx>Cancelar</button><button class="btn" type="button" data-vzok>${ic("stop")}Parar y añadir</button></div></div>`;
+  document.body.appendChild(fondo);
+  const reloj = setInterval(() => { const sg = Math.floor((Date.now() - t0) / 1000); fondo.querySelector(".vz-t").textContent = `${Math.floor(sg / 60)}:${pad(sg % 60)}`; }, 500);
+  r.start(1000); vibrar(30);
+  let parando = false;
+  const parar = async guardar => {
+    if (parando) return; parando = true; clearInterval(reloj);
+    if (r.state !== "inactive") r.stop(); await fin; stream.getTracks().forEach(t => t.stop()); fondo.remove();
+    if (guardar && trozos.length) await anadirVozANota(new Blob(trozos, {type: r.mimeType || trozos[0]?.type || "audio/webm"}), new Date(t0));
+  };
+  fondo.onclick = e => { if (e.target.closest("[data-vzok]")) parar(true); else if (e.target.closest("[data-vzx]")) parar(false); };
+}
+async function anadirVozANota(blob, cuando){
+  const sello = `${cuando.toLocaleDateString("es-ES")}, ${hora(cuando.toISOString())}`;
+  const ext = /ogg/.test(blob.type) ? "ogg" : /mp4|aac/.test(blob.type) ? "m4a" : /mpeg/.test(blob.type) ? "mp3" : "webm";
+  eAdj.nuevosArch.push({blob, nombre: `Nota de voz ${sello.replace(/[/:]/g, "-").replace(", ", " ")}.${ext}`, tipo: blob.type || "audio/webm"});
+  pintarAdjEdicion();
+  let texto = "";
+  if (voz() && navigator.onLine){
+    toast("Pasando la voz a texto…", "mic", 2500);
+    try { texto = await transcribirAudio(blob); } catch(e){ toast((e.message || "No se pudo pasar a texto") + ". El audio queda adjunto", "alerta", 5000); }
+  }
+  const tx = $("#eTexto"), bloque = `🎙 Nota de voz · ${sello}\n${texto || "(sin transcribir: escucha el audio adjunto)"}`;
+  tx.value = (tx.value.trim() ? tx.value.trim() + "\n\n" : "") + bloque;
+  guardarEdicionPronto(); vibrar(20);
+  toast("Nota de voz añadida al final. Pulsa Guardar para conservarla", "mic", 4500);
+}
+
+// ---------- notas relacionadas: encontrarlas y fusionarlas (Plus) ----------
+// Se calcula en el propio dispositivo (sin IA ni servidor): palabras con peso que comparten dos notas.
+const PALABRAS_VACIAS = new Set("para pero porque como cuando donde desde hasta sobre entre este esta esto estos estas ese esa eso esos esas aquel aquella tambien muy mas menos todo toda todos todas otro otra otros otras cada mismo misma solo sola tener tiene tengo hacer hace hecho hacia hay haber habia ser sera esta estan estoy fue fueron puede puedo poder dice decir lunes martes miercoles jueves viernes sabado domingo manana tarde noche hoy ayer semana dias nota notas cosa cosas algo nada vale bien entonces luego ademas antes despues mientras siempre nunca ahora aqui alli".split(" "));
+const IGNORAR_FUSION = () => new Set(config.noFusionar || []);
+const claveFusion = (a, b) => [a, b].sort().join("|");
+function vectoresNotas(){
+  const lista = deNotas().filter(n => !n._borrar && !n.ancla && !n.tarjeta && !n.hecha && !enArchivo(n));
+  const tokens = new Map(), df = new Map(), forma = new Map();
+  for (const n of lista){
+    const p = partesNota(n);
+    const txt = [p.titulo, p.titulo, n.texto, n.transcripcion, n.ia?.resumen, (n.etiquetas || []).join(" "), n.para?.nombre].filter(Boolean).join(" ");
+    const tf = new Map();
+    for (const w of txt.split(/[^\p{L}\p{N}]+/u)){
+      const k = norm(w); if (k.length < 4 || /^\d+$/.test(k) || PALABRAS_VACIAS.has(k)) continue;
+      const r = k.length > 5 ? k.replace(/(es|s)$/, "") : k;   // plurales sencillos
+      tf.set(r, (tf.get(r) || 0) + 1); if (!forma.has(r)) forma.set(r, w.toLowerCase());
+    }
+    tokens.set(n.id, tf); for (const r of tf.keys()) df.set(r, (df.get(r) || 0) + 1);
+  }
+  const N = lista.length || 1, vec = new Map();
+  for (const n of lista){
+    const v = new Map(); let mod = 0;
+    for (const [r, c] of tokens.get(n.id)){ const d = df.get(r); if (d > Math.max(25, N * 0.15)) continue; const w = (1 + Math.log(c)) * Math.log(1 + N / d); v.set(r, w); mod += w * w; }
+    mod = Math.sqrt(mod) || 1; for (const [r, w] of v) v.set(r, w / mod); vec.set(n.id, v);
+  }
+  return {lista, vec, forma};
+}
+// Parejas de notas que hablan de lo mismo, de más a menos parecidas
+function parejasRelacionadas(soloDe){
+  const {lista, vec, forma} = vectoresNotas(), ign = IGNORAR_FUSION(), indice = new Map();
+  for (const n of lista) for (const r of vec.get(n.id).keys()){ if (!indice.has(r)) indice.set(r, []); indice.get(r).push(n.id); }
+  const acum = new Map();
+  for (const [r, ids] of indice){
+    if (ids.length < 2 || ids.length > 25) continue;
+    for (let i = 0; i < ids.length; i++) for (let j = i + 1; j < ids.length; j++){
+      if (soloDe && ids[i] !== soloDe && ids[j] !== soloDe) continue;
+      const k = claveFusion(ids[i], ids[j]); let a = acum.get(k); if (!a){ a = {s: 0, comunes: []}; acum.set(k, a); }
+      const w = vec.get(ids[i]).get(r) * vec.get(ids[j]).get(r); a.s += w; a.comunes.push([w, forma.get(r)]);
+    }
+  }
+  const porId = new Map(lista.map(n => [n.id, n])), out = [];
+  for (const [k, a] of acum){
+    if (a.s < 0.28 || a.comunes.length < 2 || ign.has(k)) continue;
+    const [x, y] = k.split("|");
+    out.push({a: porId.get(x), b: porId.get(y), s: a.s, comunes: a.comunes.sort((p, q) => q[0] - p[0]).slice(0, 4).map(c => c[1])});
+  }
+  return out.sort((p, q) => q.s - p.s).slice(0, 40);
+}
+const relacionadasDe = n => parejasRelacionadas(n.id).map(x => ({nota: x.a.id === n.id ? x.b : x.a, comunes: x.comunes, s: x.s})).slice(0, 6);
+function marcarNoJuntas(a, b){ config.noFusionar = [...new Set([...(config.noFusionar || []), claveFusion(a, b)])].slice(-2000); guardarConfig(); }
+// Junta «quita» dentro de «queda»: texto, listas, adjuntos, etiquetas y fechas. «quita» va a la papelera. Se puede deshacer.
+async function fusionarNotas(queda, quita){
+  const antesQueda = JSON.parse(JSON.stringify(queda)), antesQuita = JSON.parse(JSON.stringify(quita));
+  const pa = partirLista(queda.texto), pb = partirLista(quita.texto), tb = partesNota(quita).titulo || "otra nota";
+  const cabecera = `— De «${tb}» (${new Date(quita.creada).toLocaleDateString("es-ES")}) —`;
+  const intro = [pa.intro.trim(), [cabecera, pb.intro.trim(), quita.transcripcion && quita.transcripcion !== quita.texto && !quita.texto?.includes(quita.transcripcion) ? `Dictado: ${quita.transcripcion}` : ""].filter(Boolean).join("\n")].filter(Boolean).join("\n\n");
+  queda.texto = pa.items.length || pb.items.length ? unirLista(intro, [...pa.items, ...pb.items]) : intro;
+  if (!queda.titulo && quita.titulo && !partesNota(queda).titulo) queda.titulo = quita.titulo;
+  // adjuntos: pasan a la nota que queda (el audio principal solo hay uno: el otro va como archivo)
+  queda.fotos = [...(queda.fotos || []), ...(quita.fotos || [])];
+  if (quita.lienzos) queda.lienzos = {...(queda.lienzos || {}), ...quita.lienzos};
+  queda.archivos = [...(queda.archivos || []), ...(quita.archivos || [])];
+  if (quita.audio){ if (!queda.audio) queda.audio = quita.audio; else queda.archivos.push({ruta: quita.audio, nombre: `Audio de «${tb}».${extDe(quita.audio)}`, tipo: "audio/" + extDe(quita.audio)}); }
+  if (!queda.archivos.length) delete queda.archivos;
+  if (quita.textoArch) queda.textoArch = {...(queda.textoArch || {}), ...quita.textoArch};
+  const etq = [...new Set([...(queda.etiquetas || []), ...(quita.etiquetas || [])])]; if (etq.length) queda.etiquetas = etq;
+  if (!queda.fecha && quita.fecha){ queda.fecha = quita.fecha; if (quita.hora) queda.hora = quita.hora; }
+  if (quita.importante) queda.importante = true;
+  if (!queda.para?.nombre && quita.para?.nombre) queda.para = {...quita.para};
+  if (!queda.carpeta && quita.carpeta) queda.carpeta = quita.carpeta;
+  delete queda.ia;   // el resumen de la IA ya no vale: se rehará
+  const pendientes = quita._subir || [];
+  // la nota que se va ya no se lleva sus adjuntos (ahora son de la otra) para que no vayan a la papelera
+  for (const k of ["audio", "fotos", "lienzos", "archivos", "textoArch"]) delete quita[k]; quita._subir = [];
+  await guardarNotaLocal(queda, pendientes);
+  quita._borrar = true; quita._borrarEn = Date.now(); quita._pend = true; await idb.poner(quita);
+  refrescar(); pintarEstado(); setTimeout(() => sincronizar(true), 9000); estadistica("notas_fusion");
+  toast(`Notas fusionadas en «${partesNota(queda).titulo || "la nota"}»`, "check", 8000, async () => {
+    Object.keys(queda).forEach(k => delete queda[k]); Object.assign(queda, antesQueda); await guardarNotaLocal(queda);
+    Object.keys(quita).forEach(k => delete quita[k]); Object.assign(quita, antesQuita); quita._borrar = false; delete quita._borrarEn; await guardarNotaLocal(quita);
+    refrescar(); toast("Fusión deshecha", "deshacer");
+  }, "Deshacer");
+}
+// Cuál se queda: la que tiene más contenido (o, si empatan, la más antigua)
+function ordenFusion(a, b){
+  const peso = n => (n.texto || "").length + ((n.fotos || []).length + (n.archivos || []).length) * 200 + (n.titulo ? 100 : 0);
+  return peso(a) > peso(b) || (peso(a) === peso(b) && a.creada <= b.creada) ? [a, b] : [b, a];
+}
+async function confirmarFusion(a, b){
+  const [queda, quita] = ordenFusion(a, b), t = n => esc(partesNota(n).titulo || "(sin título)");
+  return new Promise(res => {
+    const fondo = document.createElement("div"); fondo.className = "elegir-coche";
+    fondo.innerHTML = `<div class="ec-caja" role="dialog" aria-label="Fusionar notas"><h3>${ic("unir")}Fusionar dos notas</h3>
+      <p>Todo lo de <b>«${t(quita)}»</b> (texto, listas, fotos, audios y archivos) pasa al final de <b>«${t(queda)}»</b>, y la primera va a la papelera. Puedes deshacerlo justo después.</p>
+      <div class="on-pie"><button class="btn sec" data-x>Cancelar</button><button class="btn sec" data-al>Al revés</button><button class="btn" data-ok>Fusionar</button></div></div>`;
+    document.body.appendChild(fondo);
+    fondo.onclick = e => { const fin = v => { fondo.remove(); res(v); };
+      if (e.target === fondo || e.target.closest("[data-x]")) return fin(null);
+      if (e.target.closest("[data-al]")) return fin([quita, queda]);
+      if (e.target.closest("[data-ok]")) return fin([queda, quita]); };
+  });
+}
+function abrirRelacionadas(n){
+  const l = relacionadasDe(n), fondo = document.createElement("div"); fondo.className = "elegir-coche";
+  fondo.innerHTML = `<div class="ec-caja rv-caja" role="dialog" aria-label="Notas relacionadas"><h3>${ic("unir")}Notas relacionadas</h3>
+    <p>${l.length ? "Estas notas hablan de cosas parecidas. Puedes fusionarlas con esta en una sola." : "No hay otras notas que hablen de lo mismo."}</p>
+    <div class="rv-lista">${l.map((x, i) => `<div class="rv-par"><span><b>${esc(partesNota(x.nota).titulo || "(sin título)")}</b><small>En común: ${esc(x.comunes.join(", "))} · ${new Date(x.nota.creada).toLocaleDateString("es-ES")}</small></span><button class="btn sec" data-rver="${i}">Ver</button><button class="btn" data-rfus="${i}">Fusionar</button><button class="btn sec" data-rno="${i}" title="No están relacionadas">No</button></div>`).join("")}</div>
+    <div class="on-pie"><button class="btn sec" data-x>Cerrar</button></div></div>`;
+  document.body.appendChild(fondo);
+  fondo.onclick = async e => {
+    if (e.target === fondo || e.target.closest("[data-x]")) return fondo.remove();
+    const b = e.target.closest("[data-rver],[data-rfus],[data-rno]"); if (!b) return;
+    const x = l[+(b.dataset.rver ?? b.dataset.rfus ?? b.dataset.rno)];
+    if (b.dataset.rno !== undefined){ marcarNoJuntas(n.id, x.nota.id); b.closest(".rv-par").remove(); toast("Entendido: no te las volveremos a proponer", "check"); return; }
+    fondo.remove();
+    if (b.dataset.rver !== undefined){ cerrarHojas(); abrirEdicion(x.nota); return; }
+    const par = await confirmarFusion(n, x.nota); if (!par) return;
+    cerrarHojas(); await fusionarNotas(par[0], par[1]); abrirEdicion(par[0]);
+  };
+}
+
 // ---------- archivos adjuntos (PDF, documentos, lo que sea) ----------
 const nombreSeguro = t => String(t || "archivo").normalize("NFC").replace(/[\\/:*?"<>|#%]+/g, " ").replace(/\s+/g, " ").trim().slice(-80) || "archivo";
 const tamLegible = b => b < 1024 ? b + " B" : b < 1048576 ? Math.round(b / 1024) + " KB" : (b / 1048576).toFixed(1).replace(".", ",") + " MB";
 const extDe = t => (String(t).match(/\.([a-z0-9]{1,5})$/i)?.[1] || "doc").toLowerCase();
 $("#eAddArch").innerHTML = ic("clip") + "Archivo";
+$("#eAddVoz").innerHTML = ic("mic") + "Voz";
+$("#eAddVoz").onclick = () => conPlus("vozExtra", grabarVozEnNota);
 $("#eAddArch").onclick = () => $("#eInArch").click();
 $("#eInArch").onchange = () => {
   for (const f of $("#eInArch").files){
@@ -4002,14 +4745,18 @@ function abrirLibreta(c, padre = null){
   $("#lbUso").value = c?.uso || "";
   const ayudaUso = () => { const v = $("#lbUso").value, nom = $("#lbNombre").value;
     const auto = c ? esConsulta({...c, uso: undefined, nombre: nom}) : NOMBRE_CONSULTA.test(nom);
-    $("#lbUsoAyuda").textContent = v === "consulta" ? "Sus notas no salen en «Dónde», «A la espera» ni al vaciar la entrada. Si alguna tiene fecha, sí aparece en Hoy."
+    $("#lbUsoAyuda").textContent = v === "tarjetas" ? "Un almacén de tarjetas: sus notas (y las de las libretas que tenga dentro) no salen en Hoy, en las vistas ni en ningún filtro, y no se marcan como hechas. Las encuentras buscando o entrando en la libreta."
+      : v === "proyecto" ? "Proyecto en orden: en Hoy, Por hacer y el Tablero solo sale la siguiente tarea pendiente (la de fecha más cercana o la más antigua). Al terminarla, aparece la próxima. Dentro de la libreta las ves todas."
+      : v === "consulta" ? "Sus notas no salen en «Dónde», «A la espera» ni al vaciar la entrada. Si alguna tiene fecha, sí aparece en Hoy."
       : v === "tareas" ? "Sus notas entran en tu organización como cualquier otra."
       : auto ? "Por su nombre o lo que contiene, Cuaderna la trata como libreta de consulta: no entra en tu organización." : "Cuaderna la trata como libreta de cosas que hacer.";
   };
-  $("#lbUso").onchange = ayudaUso; ayudaUso();
+  $("#lbUso").onchange = () => { if ($("#lbUso").value === "proyecto" && !esPlus()){ $("#lbUso").value = c?.uso === "proyecto" ? "proyecto" : ""; ayudaUso(); return abrirPlus("proyecto"); } ayudaUso(); }; ayudaUso();
   $("#lbNombre").oninput = () => { if (!lbIcono) pintarIconosLib(); $("#lbUso").onchange?.(); };
   const rama = c ? descendientes(c.id) : new Set();
   $("#lbTarjetas").classList.toggle("oculto", !c || !deNotas().some(n => rama.has(n.carpeta) && (n.tarjeta || (ia() && n.fotos?.length))));
+  $("#lbExportar").classList.toggle("oculto", !c || !deNotas().some(n => rama.has(n.carpeta) && n.tarjeta && !n._borrar));
+  $("#lbFoco").classList.toggle("oculto", !c); if (c) $("#lbFoco").lastChild.textContent = foco?.tipo === "c" && foco.id === c.id ? "Salir del modo foco" : "Modo foco: ver solo esta libreta";
   abrirHoja("#hLibreta"); setTimeout(() => $("#lbNombre").focus(), 250);
 }
 // Pedir un texto con una ventana de Cuaderna (en lugar del cuadro gris del sistema). Devuelve el texto o null.
@@ -4047,6 +4794,8 @@ function pintarIconosLib(){
 }
 $("#lbIconos").onclick = e => { const b = e.target.closest("[data-lbi]"); if (!b) return; lbIcono = b.dataset.lbi; pintarIconosLib(); };
 $("#lbTarjetas").onclick = () => { const c = libEditando; cerrarHojas(); if (c) conPlus("tarjetasLote", () => libretaAContactos(c)); };
+$("#lbFoco").onclick = () => { const c = libEditando; cerrarHojas(); if (!c) return; ponerFoco(foco?.tipo === "c" && foco.id === c.id ? null : {tipo: "c", id: c.id, nombre: c.nombre}); };
+$("#lbExportar").onclick = () => { const c = libEditando; cerrarHojas(); if (c) conPlus("exportarTarjetas", () => abrirExportarTarjetas(c)); };
 $("#lbGuardar").onclick = async () => {
   const nombre = $("#lbNombre").value.trim(), pila = $("#lbPila").value.trim();
   if (!nombre){ toast("Ponle un nombre", "alerta"); $("#lbNombre").focus(); return; }
@@ -4165,8 +4914,17 @@ function prepararModoTj(){
 function abrirEscaner(destino){
   TJ.modo = "doc"; prepararModoTj(); DOC.paginas = []; DOC.filtro = "color"; DOC.destino = destino; TJ.foto = null;
   $("#tjDocNombre").value = ""; $("#tjFiltro").querySelectorAll(".opc").forEach(b => b.classList.toggle("on", b.dataset.fil === "color"));
+  DOC.como = lsGet("chispa.docComo") === "fotos" ? "fotos" : "pdf";
+  $("#tjOcr").checked = ia() && lsGet("chispa.docOcr") !== false; $("#tjOcrL").classList.toggle("oculto", !ia());
+  pintarComoDoc();
   $("#tj").classList.remove("oculto"); document.documentElement.classList.add("lz-on"); pasoTarjeta("elegir");
 }
+function pintarComoDoc(){
+  $("#tjComo").querySelectorAll(".opc").forEach(b => b.classList.toggle("on", b.dataset.como === DOC.como));
+  $("#tjPdf").innerHTML = ic("check") + (DOC.como === "fotos" ? "Guardar fotos" : "Guardar PDF");
+}
+$("#tjComo").addEventListener("click", e => { const b = e.target.closest("[data-como]"); if (!b) return; DOC.como = b.dataset.como; lsSet("chispa.docComo", DOC.como); pintarComoDoc(); });
+$("#tjOcr").onchange = () => lsSet("chispa.docOcr", $("#tjOcr").checked);
 function filtrarPagina(c, f){
   if (f === "color") return c;
   const o = document.createElement("canvas"); o.width = c.width; o.height = c.height; const g = o.getContext("2d"); g.drawImage(c, 0, 0);
@@ -4182,32 +4940,48 @@ $("#tjFiltro").addEventListener("click", e => { const b = e.target.closest("[dat
 $("#tjOtraPag").onclick = () => pasoTarjeta("elegir");
 $("#tjPdf").onclick = async () => {
   if (!DOC.paginas.length) return;
-  const b = $("#tjPdf"); b.disabled = true; b.textContent = "Creando PDF…";
+  const b = $("#tjPdf"), fotos = DOC.como === "fotos", conTexto = $("#tjOcr").checked && ia();
+  b.disabled = true; b.textContent = fotos ? "Preparando fotos…" : "Creando PDF…";
   try {
-    const jsPDF = await cargarJsPdf(), paginas = DOC.paginas.map(c => filtrarPagina(c, DOC.filtro));
-    let pdf = null;
-    for (const c of paginas){
-      const hz = c.width > c.height, W = hz ? 297 : 210, H = hz ? 210 : 297;
-      if (!pdf) pdf = new jsPDF({unit: "mm", format: "a4", orientation: hz ? "landscape" : "portrait"}); else pdf.addPage("a4", hz ? "landscape" : "portrait");
-      const k = Math.min(W / c.width, H / c.height), w = c.width * k, h = c.height * k;
-      pdf.addImage(c.toDataURL("image/jpeg", DOC.filtro === "bn" ? .7 : .8), "JPEG", (W - w) / 2, (H - h) / 2, w, h);
-    }
+    const paginas = DOC.paginas.map(c => filtrarPagina(c, DOC.filtro)), calidad = DOC.filtro === "bn" ? .7 : .8;
     const base = ($("#tjDocNombre").value.trim() || `Documento ${new Date().toLocaleDateString("es-ES")}`).replace(/[\\/:*?"<>|]+/g, "-");
-    pdf.setProperties({title: latin1(base), creator: "Cuaderna"});
-    const blob = pdf.output("blob"), nombre = base + ".pdf";
-    const ocr = paginas.slice(0, 12).map(c => { const k = Math.min(1, 1400 / Math.max(c.width, c.height)), o = document.createElement("canvas"); o.width = c.width * k; o.height = c.height * k; o.getContext("2d").drawImage(c, 0, 0, o.width, o.height); return o.toDataURL("image/jpeg", .75); });
-    const a = {blob, nombre, tipo: "application/pdf", ocr};
-    cerrarTarjeta();
-    if (DOC.destino === "editor" && editando && $("#hEditar").classList.contains("on")){ eAdj.nuevosArch.push(a); pintarAdjEdicion(); guardarEdicionPronto(); toast("Documento añadido. Pulsa Guardar para conservarlo", "doc", 4000); }
-    else {
-      const n = notaBase(new Date()); n.titulo = base; n.etiquetas = ["documento"]; if (libretaAbierta()) n.carpeta = libretaAbierta();
-      const d = new Date(n.creada), r = `Archivos/${d.getFullYear()}/${pad(d.getMonth() + 1)}/${n.id}-${Date.now().toString(36)}-${nombreSeguro(nombre)}`;
-      await idb.ponerBlob(r, blob); n.archivos = [{ruta: r, nombre, tipo: "application/pdf", tam: blob.size}];
-      await guardarNotaLocal(n, [r]); refrescar(); leerArchivos(n, [{ruta: r, ...a}]);
-      toast(`«${base}» guardado${ia() ? ". Leyendo el texto…" : ""}`, "doc", 4000); abrirEdicion(n);
+    const ocr = paginas.slice(0, 12).map(c => { const k = Math.min(1, 1400 / Math.max(c.width, c.height)), o = document.createElement("canvas"); o.width = c.width * k; o.height = c.height * k; o.getContext("2d").drawImage(c, 0, 0, o.width, o.height); return o.toDataURL("image/jpeg", .8); });
+    let a = null, blobsFotos = [];
+    if (fotos){
+      blobsFotos = await Promise.all(paginas.map(c => { const k = Math.min(1, 2200 / Math.max(c.width, c.height)), o = document.createElement("canvas"); o.width = c.width * k; o.height = c.height * k; o.getContext("2d").drawImage(c, 0, 0, o.width, o.height);
+        return new Promise(ok => o.toBlob(ok, "image/jpeg", calidad)); }));
+    } else {
+      const jsPDF = await cargarJsPdf(); let pdf = null;
+      for (const c of paginas){
+        const hz = c.width > c.height, W = hz ? 297 : 210, H = hz ? 210 : 297;
+        if (!pdf) pdf = new jsPDF({unit: "mm", format: "a4", orientation: hz ? "landscape" : "portrait"}); else pdf.addPage("a4", hz ? "landscape" : "portrait");
+        const k = Math.min(W / c.width, H / c.height), w = c.width * k, h = c.height * k;
+        pdf.addImage(c.toDataURL("image/jpeg", calidad), "JPEG", (W - w) / 2, (H - h) / 2, w, h);
+      }
+      pdf.setProperties({title: latin1(base), creator: "Cuaderna"});
+      a = {blob: pdf.output("blob"), nombre: base + ".pdf", tipo: "application/pdf", ocr};
     }
-  } catch(e){ console.warn(e); toast("No se pudo crear el PDF", "alerta", 4000); }
-  finally { b.disabled = false; b.innerHTML = ic("check") + "Guardar PDF"; }
+    // el texto se lee antes de guardar, para que llegue ya escrito en la nota
+    let texto = "";
+    if (conTexto){ b.textContent = `Leyendo el texto${paginas.length > 1 ? ` de ${paginas.length} páginas` : ""}…`; texto = await ocrIA(ocr); if (!texto) toast("No se pudo leer el texto; se guarda sin él", "alerta", 4000); }
+    cerrarTarjeta();
+    if (DOC.destino === "editor" && editando && $("#hEditar").classList.contains("on")){
+      if (fotos) eAdj.nuevas.push(...blobsFotos); else eAdj.nuevosArch.push(a);
+      if (texto){ const tx = $("#eTexto"); tx.value = (tx.value.trim() ? tx.value.replace(/\s+$/, "") + "\n\n" : "") + texto; tx.dispatchEvent(new Event("input", {bubbles: true})); }
+      pintarAdjEdicion(); guardarEdicionPronto(); toast(`${fotos ? (blobsFotos.length > 1 ? "Fotos añadidas" : "Foto añadida") : "Documento añadido"}${texto ? " con su texto" : ""}. Pulsa Guardar para conservarlo`, "doc", 4000);
+    } else {
+      const n = notaBase(new Date()); n.titulo = base; n.etiquetas = ["documento"]; if (libretaAbierta()) n.carpeta = libretaAbierta();
+      const d = new Date(n.creada), carpeta = `${d.getFullYear()}/${pad(d.getMonth() + 1)}`, rutas = [];
+      if (texto) n.texto = texto;
+      if (fotos){ n.fotos = []; let i = 1; for (const f of blobsFotos){ const r = `Fotos/${carpeta}/${n.id}-${i++}.jpg`; await idb.ponerBlob(r, f); n.fotos.push(r); rutas.push(r); } }
+      else { const r = `Archivos/${carpeta}/${n.id}-${Date.now().toString(36)}-${nombreSeguro(a.nombre)}`; await idb.ponerBlob(r, a.blob); n.archivos = [{ruta: r, nombre: a.nombre, tipo: "application/pdf", tam: a.blob.size}]; rutas.push(r);
+        if (texto) n.textoArch = {[r]: texto}; }
+      await guardarNotaLocal(n, rutas); refrescar();
+      if (!fotos && !texto) leerArchivos(n, [{ruta: rutas[0], ...a}]);
+      toast(`«${base}» guardado${texto ? " con su texto" : !fotos && ia() ? ". Leyendo el texto…" : ""}`, "doc", 4000); abrirEdicion(n);
+    }
+  } catch(e){ console.warn(e); toast(fotos ? "No se pudieron guardar las fotos" : "No se pudo crear el PDF", "alerta", 4000); }
+  finally { b.disabled = false; pintarComoDoc(); }
 };
 // texto de las páginas escaneadas con la IA, para poder buscarlo
 async function ocrIA(urls){
@@ -4697,13 +5471,14 @@ async function iniciarApp(){
   try { const p = await ln.checkPermissions(); if (p.display !== "granted") await ln.requestPermissions(); } catch(e){}
   programarAvisos();
   setTimeout(buscarVersionApp, 4000);
+  setTimeout(pedirValoracion, 9000);
   document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") buscarVersionApp(); });
 }
 // Lo que llega desde el widget, un aviso o «Compartir con Cuaderna»
 async function procesarEntrada(d){
   if (!d || !d.accion) return;
   cerrarHojas();
-  if (d.accion === "voz"){ ver("anotar"); if (d.quien) deLlamada(d); tocado = true; if (!rec) empezarVoz(); }
+  if (d.accion === "voz"){ ver("anotar"); if (d.quien) deLlamada(d); tocado = true; if (!rec && !guia) empezarGrabacion(); }
   else if (d.accion === "llamada"){ ver("anotar"); deLlamada(d); setTimeout(() => $("#cTexto").focus(), 250); }
   else if (d.accion === "sueno" || d.accion === "sueno_voz"){
     ver("anotar"); borrador.sueno = true; tocado = true; pintarDetectado(); toast("Para tu buzón Sueños", "luna", 2500);
@@ -4717,6 +5492,7 @@ async function procesarEntrada(d){
     else guardarAncla(new Date(), true);
   }
   else if (d.accion === "anotar"){ ver("anotar"); setTimeout(() => $("#cTexto").focus(), 250); }
+  else if (d.accion === "fuera"){ lsSet("chispa.filtroHoy", "d:fuera"); ver("hoy"); }
   else if (d.accion === "nota"){ const n = notas.find(x => x.id === d.nota); if (n){ ver("hoy"); abrirEdicion(n); } }
   else if (d.accion === "compartir"){
     // un enlace compartido desde el navegador se guarda como página web
@@ -4760,6 +5536,36 @@ async function buscarVersionApp(){
   abrirHoja("#hPlay");
   window.cuadernaEvento?.("aviso_play");
 }
+// Pedir una valoración en Google Play, con calma: solo en la app instalada desde Play, tras unos días de uso
+// y con varias notas; nunca mientras hay algo abierto. «Ahora no» vuelve a los 14 días; «No volver» y valorar, nunca.
+// Quien sigue apuntado a la prueba cerrada no puede opinar en público: se le da el enlace para salir de ella.
+const URL_PRUEBA = "https://play.google.com/apps/testing/es.astillerosoftware.cuaderna";
+// Guiño de Navidad: del 1 de diciembre al 6 de enero
+function enFiestas(d = new Date()){ return d.getMonth() === 11 || (d.getMonth() === 0 && d.getDate() <= 6); }
+function textosValorar(){
+  const nav = enFiestas();
+  $("#valTit").textContent = nav ? "¿Nos haces un regalo de Navidad?" : "¿Te está siendo útil Cuaderna?";
+  $("#valTxt").innerHTML = nav
+    ? "Si Cuaderna te está siendo útil, tu opinión en Google Play es el mejor regalo para un equipo pequeño como el nuestro: ayuda muchísimo a que la conozca más gente. Te lleva un minuto. <b>¡Felices fiestas!</b>"
+    : "Somos un equipo pequeño y tu opinión en Google Play nos ayuda muchísimo a que la conozca más gente. Te lleva un minuto.";
+}
+let valorarVisto = false;
+function pedirValoracion(){
+  if (valorarVisto || !esApp() || infoApp?.instalador !== "com.android.vending" || lsGet("cuaderna.valorar")) return;
+  const luego = lsGet("cuaderna.valorarLuego"); if (luego && Date.now() < luego) return;
+  if (document.querySelector(".hoja.on") || guia) return;
+  const mias = notas.filter(n => !n.borrada);
+  const antigua = Math.min(...mias.map(n => Date.parse(n.creada) || Date.now()));
+  if (mias.length < 5 || Date.now() - antigua < 3 * 864e5) return;
+  valorarVisto = true;
+  $("#valLocal").hidden = !modoLocal(); textosValorar();
+  abrirHoja("#hValorar");
+  window.cuadernaEvento?.("pedir_valoracion");
+}
+$("#valAbrir").onclick = () => { lsSet("cuaderna.valorar", "hecho"); cerrarHojas(); abrirExterno(PLAY); };
+$("#valSalir").onclick = () => abrirExterno(URL_PRUEBA);
+$("#valNunca").onclick = () => { lsSet("cuaderna.valorar", "no"); cerrarHojas(); toast("De acuerdo, no te lo volvemos a preguntar"); };
+$("#valLuego").onclick = () => { lsSet("cuaderna.valorarLuego", Date.now() + 14 * 864e5); cerrarHojas(); };
 function abrirExterno(url){
   const nat = nativo("ChispaNativo");
   Promise.resolve(nat?.abrirUrl ? nat.abrirUrl({url}) : Promise.reject()).catch(() => { location.href = url; });
@@ -4779,17 +5585,15 @@ async function pintarTelefono(){
   const nat = nativo("ChispaNativo"); let a = {};
   try { a = await nat.ajustes(); } catch(e){ caja.innerHTML = `<div class="ajuste"><div class="lbl">Actualiza la app para usar estas opciones.<small>Desde Google Play</small></div><button class="btn sec" id="kBajar">${ic("subir")}Google Play</button></div>`; $("#kBajar").onclick = actualizarApp; return; }
   caja.innerHTML = `
-    <div class="ajuste">${ic("user")}<div class="lbl">Contactos de la agenda<small>${a.permisoContactos ? "Se sugieren al escribir «Para quién». No se copian a OneDrive" : "Sugerirlos al escribir «Para quién». Pide permiso una vez"}</small></div><select id="kAgenda"><option value="0">No</option><option value="1">Sí</option></select></div>
     <div class="ajuste">${ic("tel")}<div class="lbl">Aviso al colgar<small>Al terminar una llamada te pregunta si quieres anotar algo</small></div><select id="kLlam"><option value="0">No</option><option value="1">Sí</option></select><button class="btn sec" id="kLlamProbar">Probar</button></div>
-    <div class="ajuste">${ic("coche")}<div class="lbl">Modo coche<small>${a.coche ? (a.enCoche ? "Ahora estás en el coche" : `Se activa al conectar con ${esc(a.cocheNombre || "el coche")}`) : "Elige el Bluetooth de tu coche"}</small></div><select id="kCoche"><option value="">Desactivado</option>${a.cocheDir ? `<option value="${esc(a.cocheDir)}">${esc(a.cocheNombre || a.cocheDir)}</option>` : ""}<option value="?">Elegir otro…</option></select>${a.coche ? `<button class="btn sec" id="kCocheProbar">${a.enCoche ? "Salir" : "Probar"}</button>` : ""}</div>`;
-  $("#kLlam").value = a.llamadas ? "1" : "0"; $("#kAgenda").value = a.permisoContactos && lsGet("chispa.agendaSug") !== false ? "1" : "0";
-  $("#kAgenda").onchange = async () => {
-    if ($("#kAgenda").value === "1"){
-      const ok = (await nat.pedirPermiso({tipo: "contactos"}).catch(() => ({}))).concedido;
-      if (!ok){ toast("Sin el permiso de contactos no puedo sugerirlos", "alerta", 4000); } else { lsSet("chispa.agendaSug", true); await cargarAgenda(true); toast(`${agenda?.length || 0} contactos disponibles para sugerir`, "user"); }
-    } else { lsSet("chispa.agendaSug", false); agenda = null; }
-    pintarTelefono();
-  }; $("#kCoche").value = a.coche ? a.cocheDir : "";
+    <div class="ajuste">${ic("coche")}<div class="lbl">Modo coche<small>${a.coche ? (a.enCoche ? "Ahora estás en el coche" : `Se activa al conectar con ${esc(a.cocheNombre || "el coche")}`) : "Elige el Bluetooth de tu coche"}</small></div><select id="kCoche"><option value="">Desactivado</option>${a.cocheDir ? `<option value="${esc(a.cocheDir)}">${esc(a.cocheNombre || a.cocheDir)}</option>` : ""}<option value="?">Elegir otro…</option></select>${a.coche ? `<button class="btn sec" id="kCocheProbar">${a.enCoche ? "Salir" : "Probar"}</button>` : ""}</div>
+    ${a.coche && organizar() ? `<div class="ajuste">${ic("pin")}<div class="lbl">Al bajar del coche<small>Te recuerda lo que tienes pendiente «Fuera» cuando el móvil se desconecta del coche</small></div><select id="kFuera"><option value="1">Sí</option><option value="0">No</option></select>${a.avisoFuera !== undefined ? `<button class="btn sec" id="kFueraProbar">Probar</button>` : ""}</div>` : ""}`;
+  $("#kLlam").value = a.llamadas ? "1" : "0"; $("#kCoche").value = a.coche ? a.cocheDir : "";
+  if ($("#kFuera")){
+    $("#kFuera").value = config.avisoFuera === false ? "0" : "1";
+    $("#kFuera").onchange = () => { config.avisoFuera = $("#kFuera").value === "1"; guardarConfig(); fueraPasado = ""; pasarFueraAlMovil(); };
+    if ($("#kFueraProbar")) $("#kFueraProbar").onclick = async () => { fueraPasado = ""; await pasarFueraAlMovil(); try { const r = await nat.probarFuera(); if (r && !r.aviso) toast("No tienes nada pendiente «Fuera»: al bajar del coche no saldrá ningún aviso", "pin", 5000); } catch(e){ toast("Actualiza la app para probarlo", "subir", 4000); } };
+  }
   $("#kLlam").onchange = async () => {
     let on = $("#kLlam").value === "1";
     if (on && !(await nat.pedirPermiso({tipo: "llamadas"}).catch(() => ({}))).concedido){ on = false; toast("Sin el permiso de llamadas no puedo avisarte al colgar", "alerta", 4500); }
@@ -5002,6 +5806,14 @@ function abrirElegirCoche(lista, elegir, cancelar){
 // Avisos del sistema a la hora de cada recordatorio, aunque la app esté cerrada
 const idAviso = s => { let h = 0; for (const c of s) h = (h * 31 + c.charCodeAt(0)) | 0; return Math.abs(h) % 2000000000; };
 let tAvisos = 0;
+// Antelación de los avisos: la de la nota o, si no tiene, la de Ajustes (en minutos)
+const ANTELACIONES = [[0, "A la hora"], [5, "5 minutos antes"], [15, "15 minutos antes"], [30, "30 minutos antes"], [60, "1 hora antes"], [120, "2 horas antes"], [1440, "1 día antes"]];
+const textoAntelacion = m => (ANTELACIONES.find(x => x[0] === +m) || [0, m + " min antes"])[1].replace("A la hora", "Ahora");
+const antelacionDe = n => n.avisoAntes != null && n.avisoAntes !== "" ? +n.avisoAntes : +(config.avisoAntes || 0);
+// Sonidos de los avisos, al estilo de Astillero: marineros
+const SONIDOS = [["", "El del teléfono"], ["campana", "Campana de barco"], ["silbato", "Silbato de contramaestre"], ["sirena", "Sirena de niebla"], ["sonar", "Sonar"], ["boya", "Boya"]];
+let sonidoPrueba = null;
+function probarSonido(k){ try { sonidoPrueba?.pause(); if (!k) return toast("Sonará el aviso normal de tu teléfono", "alarma"); sonidoPrueba = new Audio(`sonidos/aviso_${k}.mp3`); sonidoPrueba.play().catch(() => {}); } catch(e){} }
 function programarAvisos(){
   if (!esApp()) return;
   clearTimeout(tAvisos);
@@ -5011,17 +5823,35 @@ function programarAvisos(){
       const pend = await ln.getPending();
       if (pend?.notifications?.length) await ln.cancel({notifications: pend.notifications.map(n => ({id: n.id}))});
       const ahora = Date.now(), lista = [];
+      const caps = await nativo("ChispaNativo")?.ajustes?.().catch(() => null);
+      const canal = caps?.sonidosAvisos && config.sonidoAvisos ? "aviso_" + config.sonidoAvisos : undefined;
       for (const n of deNotas()){
         if (n.hecha || !n.fecha || !n.hora) continue;
-        const t = new Date(`${n.fecha}T${n.hora}:00`).getTime();
-        if (!(t > ahora) || t - ahora > 60 * 864e5) continue;
-        lista.push({id: idAviso(n.id), title: tituloPlano(n), body: `${n.hora}${n.para?.nombre ? ", " + n.para.nombre : ""}`,
-          schedule: {at: new Date(t), allowWhileIdle: true}, extra: {nota: n.id}, smallIcon: "ic_stat_chispa", iconColor: "#A8322D"});
+        if (antelacionDe(n) < 0) continue;
+        const t = new Date(`${n.fecha}T${n.hora}:00`).getTime(), antes = antelacionDe(n), at = t - antes * 60000;
+        if (!(at > ahora) || at - ahora > 60 * 864e5) continue;
+        const cuando = antes ? `${textoAntelacion(antes)}: ` : "";
+        lista.push({id: idAviso(n.id), title: tituloPlano(n), body: `${cuando}${antes >= 1440 ? fechaRelativa(n.fecha) + ", " : ""}${n.hora}${n.para?.nombre ? ", " + n.para.nombre : ""}`,
+          schedule: {at: new Date(at), allowWhileIdle: true}, extra: {nota: n.id}, smallIcon: "ic_stat_chispa", iconColor: "#A8322D", ...(canal ? {channelId: canal} : {})});
       }
       lista.sort((a, b) => a.schedule.at - b.schedule.at);
       if (lista.length) await ln.schedule({notifications: lista.slice(0, 60)});
     } catch(e){ console.warn("No se pudieron programar los avisos", e); }
+    pasarFueraAlMovil();
   }, 1000);
+}
+
+// Aviso al bajar del coche: el móvil guarda (solo en el propio móvil) los títulos de lo pendiente «Fuera»,
+// para avisar al desconectarse del Bluetooth del coche aunque Cuaderna esté cerrada.
+let fueraPasado = "";
+async function pasarFueraAlMovil(){
+  const nat = nativo("ChispaNativo"); if (!nat) return;
+  const hoy = hoyISO();
+  const l = !organizar() || config.avisoFuera === false ? [] : deNotas().filter(n => n.donde === "fuera" && !n.hecha && !n._borrar && !enArchivo(n) && !enPausa(n) && !esperaDe(n) && !notaConsulta(n) && (!n.fecha || n.fecha <= hoy))
+    .sort((a, b) => (a.fecha || "9").localeCompare(b.fecha || "9"));
+  const datos = {tareas: l.slice(0, 6).map(n => (tituloPlano(n) || "Tarea sin título").slice(0, 80)), total: l.length};
+  const k = JSON.stringify(datos); if (k === fueraPasado) return;
+  try { await nat.guardarFuera(datos); fueraPasado = k; } catch(e){}   // apps antiguas no lo tienen
 }
 
 /* ================= Avisos dentro de la app ================= */
@@ -5039,20 +5869,429 @@ async function revisarAvisos(){
 }
 setInterval(revisarAvisos, 30000);
 
+
+/* ================= Ordenador: atajos, arrastrar y soltar, semana ================= */
+const arrastrable = () => !esMovil() && matchMedia("(pointer:fine)").matches;
+const escribiendo = e => !!e.target.closest?.("input,textarea,select,[contenteditable]:not([contenteditable=false])");
+// Chuleta de atajos (tecla ?)
+const ATAJOS = [["N", "Nueva nota"], ["Ctrl + K", "Ir a cualquier libreta, persona, vista o nota"], ["/", "Buscar en el Cuaderno"], ["↓ ↑", "Abrir la nota siguiente o la anterior de la lista"], ["H", "Marcar hecha (o pendiente) la nota abierta"],
+  ["Ratón quieto", "Sobre una nota: vista previa sin abrirla"], ["Ctrl + clic", "Elegir varias notas sueltas"], ["Mayús + clic", "Elegir un tramo seguido de notas"],
+  ["Ctrl + V", "Pegar una captura o imagen en la nota abierta"], ["Ctrl + Intro", "Guardar la nota nueva"], ["Esc", "Cerrar la nota o la ventana, o quitar la selección"], ["?", "Ver estos atajos"]];
+function abrirAtajos(){
+  if (document.querySelector(".atajos-caja")) return;
+  const fondo = document.createElement("div"); fondo.className = "elegir-coche atajos-fondo";
+  fondo.innerHTML = `<div class="ec-caja ayuda-pant atajos-caja" role="dialog" aria-label="Atajos de teclado">
+    <div class="ap-cab"><span class="ap-ic">${ic("teclado")}</span><div><small>Ordenador</small><h3>Atajos de teclado</h3></div><button class="opc" data-x type="button" aria-label="Cerrar">${ic("x")}</button></div>
+    <ul class="atajos-l">${ATAJOS.map(([k, t]) => `<li><span>${k.split(" ").map(x => /^[+]$/.test(x) ? " + " : `<kbd>${esc(x)}</kbd>`).join("")}</span>${esc(t)}</li>`).join("")}</ul>
+    <p class="ap-intro">Y con el ratón: <b>arrastra una nota</b> (o varias elegidas) para llevarla a una libreta, ponerle fecha o marcarla hecha. En <b>Semana</b>, arrástrala a otro día, y en el <b>Tablero</b>, a otra columna. <b>Arrastra archivos</b> del escritorio a una nota para adjuntarlos, o pega una captura con Ctrl + V.</p></div>`;
+  const cerrar = () => { fondo.remove(); removeEventListener("keydown", tecla, true); };
+  const tecla = e => { if (e.key === "Escape" || e.key === "?"){ e.preventDefault(); e.stopPropagation(); cerrar(); } };
+  fondo.onclick = e => { if (e.target === fondo || e.target.closest("[data-x]")) cerrar(); };
+  addEventListener("keydown", tecla, true); document.body.appendChild(fondo);
+}
+document.addEventListener("keydown", async e => {
+  if (esMovil() || e.ctrlKey || e.metaKey || e.altKey || rc || capturaPC || escribiendo(e) || document.querySelector(".elegir-coche,.despl,#paleta")) return;
+  if (document.querySelector(".hoja.on:not(#hEditar)")) return;
+  const edOn = $("#hEditar").classList.contains("on");
+  if (e.key === "?"){ e.preventDefault(); return abrirAtajos(); }
+  if (e.key === "/"){ e.preventDefault(); if (edOn) await cerrarEditorGuardando(); if (vista !== "notas") ver("notas"); $("#q").focus(); $("#q").select(); return; }
+  if ((e.key === "h" || e.key === "H") && edOn && editando && !esDeConsulta(editando)){ e.preventDefault(); return $("#eHecha").click(); }
+  if (e.key === "ArrowDown" || e.key === "ArrowUp"){
+    if (!edOn && !enPanel()) return;   // sin nota abierta y sin panel, las flechas mueven la página como siempre
+    const filas = [...document.querySelectorAll("#main>section:not(.oculto) [data-abrir]")].filter(x => x.getClientRects().length);
+    if (!filas.length) return;
+    e.preventDefault();
+    const i = edOn && editando ? filas.findIndex(x => x.dataset.abrir === editando.id) : -1;
+    const j = i < 0 ? (e.key === "ArrowDown" ? 0 : filas.length - 1) : i + (e.key === "ArrowDown" ? 1 : -1);
+    if (j < 0 || j >= filas.length) return;
+    const n = notas.find(x => x.id === filas[j].dataset.abrir); if (!n) return;
+    if (edOn && hayCambiosEdicion()){ await guardarEdicion(); toast("Cambios guardados", "check"); }
+    abrirEdicion(n); filas[j].scrollIntoView({block: "nearest", behavior: "smooth"});
+  }
+});
+
+// Arrastrar una nota: aparece una bandeja con días y libretas para soltarla
+let notaArrastrada = null;
+function destinosSoltar(n, varias){
+  const hoy = hoyISO(), dias = [0, 1, 2, 3, 4, 5, 6].map(k => masDias(k));
+  const nombreDia = (d, k) => k === 0 ? "Hoy" : k === 1 ? "Mañana" : capital(new Date(d + "T12:00").toLocaleDateString("es-ES", {weekday: "long"}));
+  const libs = arbolLibretas();
+  return `<div class="sn-fila"><span class="sn-t">${ic("cal")}Para</span>${dias.map((d, k) => `<button type="button" data-sn="f:${d}" class="${n.fecha === d ? "actual" : ""}">${nombreDia(d, k)}</button>`).join("")}
+      <button type="button" data-sn="f:+7">En una semana</button>${n.fecha || varias ? `<button type="button" data-sn="f:" class="quitar">Sin fecha</button>` : ""}
+      <button type="button" data-sn="hecha" class="hecha">${ic(n.hecha ? "deshacer" : "check")}${varias ? "Hechas" : n.hecha ? "Pendiente" : "Hecha"}</button></div>
+    ${libs.length ? `<div class="sn-fila sn-libs"><span class="sn-t">${ic("libro")}Libreta</span>${libs.map(({c, nivel}) => `<button type="button" data-sn="c:${esc(c.id)}" class="${n.carpeta === c.id ? "actual" : ""}${nivel > 1 ? " sub" : ""}">${nivel > 1 ? "· " : ""}${esc(c.nombre)}</button>`).join("")}${n.carpeta || varias ? `<button type="button" data-sn="c:" class="quitar">Sacar de la libreta</button>` : ""}</div>` : ""}`;
+}
+function cerrarBandeja(){ notaArrastrada = null; $("#soltarNota")?.remove(); document.querySelectorAll(".arrastrando,.soltar").forEach(x => x.classList.remove("arrastrando", "soltar")); }
+async function soltarNota(n, dest){
+  const antes = {fecha: n.fecha, hora: n.hora, carpeta: n.carpeta, algunDia: n.algunDia};
+  const abierta = $("#hEditar").classList.contains("on") && editando === n;
+  if (abierta && hayCambiosEdicion()) await guardarEdicion();
+  let msg;
+  if (dest === "hecha"){ if (abierta) cerrarHojas(); return alternarHecha(n); }
+  if (dest.startsWith("f:")){
+    const f = dest === "f:+7" ? masDias(7) : dest.slice(2) || null;
+    if (f === n.fecha) return;
+    n.fecha = f; if (!f) n.hora = null; else delete n.algunDia;
+    msg = f ? `Para ${fechaRelativa(f).toLowerCase()}` : "Sin fecha";
+  } else {
+    const id = dest.slice(2); if ((n.carpeta || "") === id) return;
+    if (id) n.carpeta = id; else delete n.carpeta;
+    msg = id ? `A la libreta «${libPorId(id)?.nombre || ""}»` : "Fuera de la libreta";
+  }
+  await guardarNotaLocal(n); refrescar(); if (abierta) abrirEdicion(n);
+  toast(msg, dest.startsWith("f:") ? "cal" : "libro", 5000, async () => { Object.assign(n, antes); for (const k of ["carpeta", "algunDia"]) if (antes[k] === undefined) delete n[k]; await guardarNotaLocal(n); refrescar(); if ($("#hEditar").classList.contains("on") && editando === n) abrirEdicion(n); }, "Deshacer");
+}
+const destinoNota = t => t.closest?.("[data-sn]")?.dataset.sn || (t.closest?.("[data-kb]") ? "k:" + t.closest("[data-kb]").dataset.kb : null) || (t.closest?.(".libreta[data-libid]") ? "c:" + t.closest(".libreta[data-libid]").dataset.libid : null);
+document.addEventListener("dragstart", e => {
+  const f = e.target.closest?.("[data-abrir][draggable]"); if (!f) return;
+  const n = notas.find(x => x.id === f.dataset.abrir); if (!n) return;
+  const grupo = seleccion.size > 1 && seleccion.has(n.id) ? notasSeleccionadas() : null;
+  notaArrastrada = grupo || n; e.dataTransfer.setData("text/plain", grupo ? `${grupo.length} notas` : tituloPlano(n) || "Nota"); e.dataTransfer.effectAllowed = "move";
+  const yo = notaArrastrada;
+  setTimeout(() => { if (notaArrastrada !== yo) return; (grupo ? document.querySelectorAll("[data-abrir].sel") : [f]).forEach(x => x.classList.add("arrastrando"));
+    const b = document.createElement("div"); b.id = "soltarNota"; b.className = "soltar-nota"; b.setAttribute("role", "group"); b.setAttribute("aria-label", "Suelta aquí");
+    b.innerHTML = `<p class="sn-cab">Suelta ${grupo ? `las <b>${grupo.length} notas</b>` : `«${esc((tituloPlano(n) || "la nota").slice(0, 50))}»`} en…</p>` + destinosSoltar(grupo ? {} : n, !!grupo); document.body.appendChild(b); }, 0);
+});
+document.addEventListener("dragover", e => {
+  if (!notaArrastrada) return; const d = destinoNota(e.target), el = e.target.closest?.("[data-sn],[data-kb],.libreta[data-libid]");
+  document.querySelectorAll(".soltar").forEach(x => x !== el && x.classList.remove("soltar"));
+  if (!d) return; e.preventDefault(); e.dataTransfer.dropEffect = "move"; el.classList.add("soltar");
+});
+document.addEventListener("drop", e => { if (!notaArrastrada) return; const d = destinoNota(e.target); if (!d) return; e.preventDefault(); const n = notaArrastrada; cerrarBandeja(); Array.isArray(n) || d.startsWith("k:") ? accionLote([n].flat(), d) : soltarNota(n, d); });
+document.addEventListener("dragend", () => { if (notaArrastrada || $("#soltarNota")) cerrarBandeja(); });
+
+
+// Selección múltiple: Ctrl + clic elige notas sueltas, Mayúsculas + clic un tramo seguido
+const seleccion = new Set(); let ultimoSel = null;
+const filasVisibles = () => [...document.querySelectorAll("#main>section:not(.oculto) [data-abrir]")].filter(x => x.getClientRects().length);
+const notasSeleccionadas = () => [...seleccion].map(id => notas.find(x => x.id === id && !x._borrar)).filter(Boolean);
+function limpiarSeleccion(){ if (!seleccion.size) return; seleccion.clear(); ultimoSel = null; pintarSeleccion(); }
+function pintarSeleccion(){
+  for (const id of [...seleccion]) if (!notas.some(x => x.id === id && !x._borrar)) seleccion.delete(id);
+  document.querySelectorAll("[data-abrir]").forEach(x => x.classList.toggle("sel", seleccion.has(x.dataset.abrir)));
+  let b = $("#barraSel");
+  if (!seleccion.size){ b?.remove(); return; }
+  if (!b){ b = document.createElement("div"); b.id = "barraSel"; b.className = "barra-sel"; b.setAttribute("role", "toolbar"); b.setAttribute("aria-label", "Notas elegidas"); document.body.appendChild(b);
+    b.onclick = e => { const x = e.target.closest("[data-ls]"); if (!x) return; const k = x.dataset.ls, ns = notasSeleccionadas();
+      if (k === "quitar") return limpiarSeleccion();
+      if (k === "fecha") return abrirDesplegable(x, [...[0, 1, 2, 3, 4, 5, 6].map(d => ({k: "f:" + masDias(d), t: d === 0 ? "Hoy" : d === 1 ? "Mañana" : capital(new Date(masDias(d) + "T12:00").toLocaleDateString("es-ES", {weekday: "long", day: "numeric"})), icono: "cal"})), {k: "f:+7", t: "En una semana", icono: "cal"}, {sep: " "}, {k: "f:", t: "Quitar la fecha", icono: "x"}], it => accionLote(ns, it.k));
+      if (k === "libreta") return abrirDesplegable(x, [...arbolLibretas().map(({c, nivel}) => ({k: "c:" + c.id, t: (nivel > 1 ? "· ".repeat(nivel - 1) : "") + c.nombre, sub: nivel > 1, icono: nivel > 1 ? null : temaLibreta(c).icono || "libro"})), {sep: " "}, {k: "c:", t: "Sacar de la libreta", icono: "x"}], it => accionLote(ns, it.k));
+      accionLote(ns, k); }; }
+  b.innerHTML = `<b>${seleccion.size} ${seleccion.size === 1 ? "elegida" : "elegidas"}</b>
+    <button type="button" data-ls="hecha">${ic("check")}Hechas</button><button type="button" data-ls="fecha">${ic("cal")}Fecha${ic("abajo")}</button>
+    <button type="button" data-ls="libreta">${ic("libro")}Libreta${ic("abajo")}</button><button type="button" data-ls="archivar">${ic("archivo")}Archivar</button>
+    <button type="button" data-ls="borrar" class="peligro">${ic("borrar")}Borrar</button><button type="button" data-ls="quitar" class="x" title="Quitar la selección (Esc)" aria-label="Quitar la selección">${ic("x")}</button>`;
+}
+// Una acción sobre varias notas a la vez, con un solo «Deshacer»
+async function accionLote(ns, k){
+  ns = ns.filter(Boolean); if (!ns.length) return;
+  if (k === "hecha" || k === "k:hecho"){ ns = ns.filter(n => !esDeConsulta(n)); if (!ns.length) return toast("Las tarjetas de visita y las notas de consulta no se marcan como hechas", "user", 3500); }
+  if ($("#hEditar").classList.contains("on") && ns.includes(editando)) await cerrarEditorGuardando();
+  const campos = ["fecha", "hora", "carpeta", "algunDia", "hecha", "hechaEn", "archivada"];
+  const antes = ns.map(n => Object.fromEntries(campos.map(c => [c, n[c]])));
+  if (k.startsWith("k:")) for (const n of ns){ n._antesEsp = n.esperando ? {...n.esperando} : undefined; n._antesTipo = n.tipo; }
+  const cuantas = ns.length === 1 ? "1 nota" : `${ns.length} notas`;
+  if (k === "borrar"){
+    if (!confirm(`¿Borrar ${cuantas}? Irán a la Papelera de Cuaderna en tu ${nube()}.`)) return;
+    for (const n of ns){ n._borrar = true; n._borrarEn = Date.now(); await idb.poner(n); }
+    limpiarSeleccion(); refrescar(); pintarEstado(); setTimeout(() => sincronizar(true), 9000);
+    return toast(`${cuantas} ${ns.length === 1 ? "borrada" : "borradas"}`, "borrar", 8000, async () => { for (const n of ns){ n._borrar = false; delete n._borrarEn; await idb.poner(n); } refrescar(); pintarEstado(); toast("Recuperadas", "check"); }, "Deshacer");
+  }
+  let msg, icono = "check";
+  if (k === "hecha"){ const marcar = !ns.every(n => n.hecha); for (const n of ns){ if (marcar && n.repite && !n.hecha){ antes[ns.indexOf(n)].rep = completarRepetida(n); continue; } n.hecha = marcar; n.hechaEn = marcar ? new Date().toISOString() : null; } msg = marcar ? `${cuantas} ${ns.length === 1 ? "hecha" : "hechas"}` : `${cuantas} pendientes de nuevo`; }
+  else if (k === "archivar"){ for (const n of ns) n.archivada = true; msg = `${cuantas} al archivo`; icono = "archivo"; }
+  else if (k.startsWith("f:")){ const f = k === "f:+7" ? masDias(7) : k.slice(2) || null; for (const n of ns){ n.fecha = f; if (!f) n.hora = null; else delete n.algunDia; } msg = f ? `${cuantas} para ${fechaRelativa(f).toLowerCase()}` : `${cuantas} sin fecha`; icono = "cal"; }
+  else if (k.startsWith("k:")){
+    const col = k.slice(2);
+    if (col === "hecho"){ for (const n of ns){ if (n.repite && !n.hecha){ antes[ns.indexOf(n)].rep = completarRepetida(n); continue; } n.hecha = true; n.hechaEn = new Date().toISOString(); } msg = `${cuantas} ${ns.length === 1 ? "hecha" : "hechas"}`; }
+    else if (col === "hacer"){ for (const n of ns){ n.hecha = false; n.hechaEn = null; delete n.esperando; if (!conPlazo(n) && !partirLista(n.texto).items.length) n.tipo = "tarea"; } msg = `${cuantas} por hacer`; icono = "tarea"; }
+    else if (col === "espera"){
+      const quien = await pedirTexto({titulo: "¿De quién depende?", ayuda: "Cuaderna te recordará reclamarlo si pasan 5 días sin novedad.", valor: ns.length === 1 ? ns[0].esperando?.quien || ns[0].para?.nombre || "" : "", marcador: "Nombre de la persona o empresa", ok: "A la espera", icono: "alarma"});
+      if (!quien?.trim()){ for (const n of ns){ delete n._antesEsp; delete n._antesTipo; } return; }
+      for (const n of ns){ n.hecha = false; n.hechaEn = null; n.esperando = {quien: quien.trim().slice(0, 60), desde: new Date().toISOString()}; }
+      msg = `${cuantas} a la espera de ${quien.trim()}`; icono = "alarma"; }
+    else return;
+    campos.push("esperando", "tipo"); antes.forEach((a, i) => { a.esperando = ns[i]._antesEsp; a.tipo = ns[i]._antesTipo; delete ns[i]._antesEsp; delete ns[i]._antesTipo; });
+  }
+  else if (k.startsWith("c:")){ const id = k.slice(2); for (const n of ns){ if (id) n.carpeta = id; else delete n.carpeta; } msg = id ? `${cuantas} a «${libPorId(id)?.nombre || ""}»` : `${cuantas} fuera de su libreta`; icono = "libro"; }
+  else return;
+  for (const n of ns) await guardarNotaLocal(n);
+  limpiarSeleccion(); refrescar();
+  toast(msg, icono, 7000, async () => { ns.forEach((n, i) => { if (antes[i].rep){ deshacerRepetida(n, antes[i].rep); return; } for (const c of campos){ if (antes[i][c] === undefined) delete n[c]; else n[c] = antes[i][c]; } }); for (const n of ns) await guardarNotaLocal(n); refrescar(); toast("Deshecho", "deshacer"); }, "Deshacer");
+}
+document.addEventListener("click", e => {
+  if (esMovil()) return;
+  const f = e.target.closest("[data-abrir]");
+  if (!f || e.target.closest("button,input,a,label")) return;
+  if (!(e.ctrlKey || e.metaKey || e.shiftKey)){ if (seleccion.size) limpiarSeleccion(); return; }
+  e.preventDefault(); e.stopPropagation();
+  const id = f.dataset.abrir;
+  if (e.shiftKey && ultimoSel){ const fs = filasVisibles().map(x => x.dataset.abrir), a = fs.indexOf(ultimoSel), b = fs.indexOf(id);
+    if (a >= 0 && b >= 0) fs.slice(Math.min(a, b), Math.max(a, b) + 1).forEach(x => seleccion.add(x)); else seleccion.add(id); }
+  else { seleccion.has(id) ? seleccion.delete(id) : seleccion.add(id); ultimoSel = id; }
+  getSelection()?.removeAllRanges?.(); pintarSeleccion();
+}, true);
+
+// Buscador rápido (Ctrl + K): saltar a una pantalla, vista, libreta, persona, etiqueta o nota
+function abrirPaleta(){
+  if ($("#paleta")) return $("#paleta input").focus();
+  const fondo = document.createElement("div"); fondo.id = "paleta"; fondo.className = "paleta-fondo";
+  fondo.innerHTML = `<div class="paleta" role="dialog" aria-label="Ir a"><div class="pal-busca">${ic("buscar")}<input type="text" placeholder="Ir a una libreta, persona, vista o nota…" aria-label="Buscar" autocomplete="off" spellcheck="false"><kbd>Esc</kbd></div><div class="pal-lista" role="listbox"></div><p class="pal-pie"><kbd>↑</kbd><kbd>↓</kbd> moverse · <kbd>Intro</kbd> abrir · <kbd>Ctrl</kbd>+<kbd>K</kbd> en cualquier momento</p></div>`;
+  document.body.appendChild(fondo);
+  const inp = fondo.querySelector("input"), lista = fondo.querySelector(".pal-lista");
+  let res = [], act = 0;
+  const irBuzon = k => { $("#q").value = ""; if (vista !== "notas") ver("notas"); abrirBuzon(k); };
+  const acciones = [
+    {g: "Acciones", t: "Nueva nota", i: "mas", k: "N", hacer: () => abrirCapturaPC()},
+    {g: "Acciones", t: "Ir a Hoy", i: "sun", hacer: () => ver("hoy")}, {g: "Acciones", t: "Ir a Semana", i: "cal", hacer: () => ver("semana")}, {g: "Acciones", t: "Ir al Tablero", i: "lista", hacer: () => ver("tablero")},
+    {g: "Acciones", t: "Ir al Cuaderno", i: "libro", hacer: () => { $("#q").value = ""; ver("notas"); abrirBuzon(null); }},
+    {g: "Acciones", t: "Buscar en todas las notas", i: "buscar", k: "/", hacer: () => { ver("notas"); $("#q").focus(); }},
+    {g: "Acciones", t: "Ajustes", i: "ajustes", hacer: () => ver("ajustes")}, {g: "Acciones", t: "Estadísticas", i: "grafico", hacer: () => ver("estad")},
+    {g: "Acciones", t: "Ayuda", i: "ayuda", hacer: () => ver("ayuda")}, {g: "Acciones", t: "Atajos de teclado", i: "teclado", k: "?", hacer: () => abrirAtajos()},
+    ...(foco ? [{g: "Acciones", t: "Salir del modo foco", i: "pin", sub: foco.nombre, hacer: () => ponerFoco(null)}] : [])];
+  const fuentes = () => [
+    ...acciones,
+    ...(config.vistas || []).map(v => ({g: "Vistas", t: v.nombre, i: "estrella", sub: "Mi vista", hacer: () => abrirVistaPropia(v.id)})),
+    ...BUZONES.map(b => ({g: "Vistas", t: b.k === "completadas" ? "Hechas" : b.t, i: b.ic, sub: b.d, hacer: () => irBuzon(b.k)})),
+    ...arbolLibretas().map(({c}) => ({g: "Foco", t: "Foco en " + c.nombre, i: "pin", sub: "Solo verás esta libreta hasta que salgas", hacer: () => ponerFoco({tipo: "c", id: c.id, nombre: c.nombre})})),
+    ...arbolLibretas().map(({c}) => ({g: "Libretas", t: c.nombre, i: temaLibreta(c).icono || "libro", sub: rutaLib(c).length > 1 ? rutaLib(c).slice(0, -1).map(x => x.nombre).join(" › ") : "", hacer: () => irBuzon("c:" + c.id)})),
+    ...personas().map(p => ({g: "Personas", t: p.nombre, i: "user", sub: p.cat ? CAT[p.cat] : "", hacer: () => irBuzon("p:" + p.nombre)})),
+    ...todasEtiquetas().map(([e2, c]) => ({g: "Etiquetas", t: "#" + e2, i: "tag", sub: `${c} ${c === 1 ? "nota" : "notas"}`, hacer: () => irBuzon("e:" + e2)}))];
+  const buscar = () => {
+    const q = norm(inp.value.trim()).split(/\s+/).filter(Boolean);
+    if (!q.length){ const rec = deNotas().filter(n => !enArchivo(n)).sort((a, b) => b.creada.localeCompare(a.creada)).slice(0, 5);
+      res = [...acciones.slice(0, 5), ...rec.map(n => ({g: "Notas recientes", t: tituloPlano(n) || "(sin título)", i: n.hecha ? "check" : "nota", sub: fechaRelativaCorta(n.creada), hacer: () => abrirEdicion(n)}))]; }
+    else {
+      const casa = (txt, extra = "") => { const h = norm(txt + " " + extra); return q.every(p => h.includes(p)) ? (norm(txt).startsWith(q[0]) ? 2 : 1) : 0; };
+      const porGrupo = {};
+      for (const x of fuentes()){ const sc = casa(x.t, x.sub); if (sc){ (porGrupo[x.g] ||= []).push({...x, sc}); } }
+      const ns = []; for (const n of deNotas()){ const t = tituloPlano(n) || ""; const sc = casa(t, [n.texto, n.para?.nombre, etiquetasDe(n).join(" ")].join(" ")); if (sc) ns.push({g: "Notas", t: t || "(sin título)", i: n.hecha ? "check" : enArchivo(n) ? "archivo" : "nota", sub: [carpetaDe(n)?.nombre, fechaRelativaCorta(n.creada)].filter(Boolean).join(" · "), sc: sc + (n.hecha ? 0 : .5), creada: n.creada, hacer: () => abrirEdicion(n)}); }
+      ns.sort((a, b) => b.sc - a.sc || b.creada.localeCompare(a.creada));
+      res = [];
+      for (const g of ["Acciones", "Vistas", "Libretas", "Personas", "Etiquetas", "Foco"]) if (porGrupo[g]) res.push(...porGrupo[g].sort((a, b) => b.sc - a.sc).slice(0, g === "Acciones" ? 4 : 6));
+      res.push(...ns.slice(0, 10));
+    }
+    act = 0; pintar();
+  };
+  const pintar = () => {
+    let g0 = null;
+    lista.innerHTML = res.length ? res.map((x, i) => { const cab = x.g !== g0 ? `<div class="pal-g">${esc(x.g)}</div>` : ""; g0 = x.g;
+      return cab + `<button type="button" role="option" class="pal-it${i === act ? " on" : ""}" data-pi="${i}" aria-selected="${i === act}">${ic(x.i)}<span><b>${esc(x.t)}</b>${x.sub ? `<small>${esc(x.sub)}</small>` : ""}</span>${x.k ? `<kbd>${esc(x.k)}</kbd>` : ""}</button>`; }).join("")
+      : `<p class="pal-nada">No encuentro nada con eso. Prueba con otras letras.</p>`;
+    lista.querySelector(".pal-it.on")?.scrollIntoView({block: "nearest"});
+  };
+  const cerrar = () => { fondo.remove(); };
+  const elegir = i => { const x = res[i]; if (!x) return; cerrar(); if ($("#hEditar").classList.contains("on") && x.g !== "Notas") cerrarEditorGuardando(); if (capturaPC && x.t !== "Nueva nota") cerrarCapturaPC(false); x.hacer(); };
+  inp.addEventListener("input", buscar);
+  inp.addEventListener("keydown", e => {
+    if (e.key === "ArrowDown"){ e.preventDefault(); act = Math.min(res.length - 1, act + 1); pintar(); }
+    else if (e.key === "ArrowUp"){ e.preventDefault(); act = Math.max(0, act - 1); pintar(); }
+    else if (e.key === "Enter"){ e.preventDefault(); elegir(act); }
+    else if (e.key === "Escape"){ e.preventDefault(); e.stopPropagation(); cerrar(); }
+  });
+  lista.addEventListener("mousemove", e => { const b = e.target.closest("[data-pi]"); if (b && +b.dataset.pi !== act){ act = +b.dataset.pi; lista.querySelectorAll(".pal-it").forEach(x => x.classList.toggle("on", +x.dataset.pi === act)); } });
+  lista.addEventListener("click", e => { const b = e.target.closest("[data-pi]"); if (b) elegir(+b.dataset.pi); });
+  fondo.addEventListener("mousedown", e => { if (e.target === fondo) cerrar(); });
+  buscar(); inp.focus(); setTimeout(() => inp.focus(), 20);
+}
+document.addEventListener("keydown", e => {
+  if (esMovil()) return;
+  if ((e.ctrlKey || e.metaKey) && !e.altKey && (e.key === "k" || e.key === "K")){ e.preventDefault(); if (rc) return; abrirPaleta(); return; }
+  if (e.key === "Escape" && seleccion.size && !$("#paleta") && !document.querySelector(".hoja.on,.despl")){ limpiarSeleccion(); }
+}, true);
+
+
+// Adjuntar archivos arrastrándolos desde el escritorio, o pegando capturas con Ctrl + V
+const esImagen = f => /^image\/(png|jpe?g|gif|webp|bmp|heic|heif)$/i.test(f.type || "");
+async function adjuntarArchivos(files, donde){
+  files = [...files].filter(f => { if (f.size > 50 * 1048576){ toast(`«${f.name}» pasa de 50 MB`, "alerta", 4000); return false; } return true; });
+  if (!files.length) return;
+  const imgs = files.filter(esImagen), otros = files.filter(f => !esImagen(f));
+  const resumen = `${files.length === 1 ? "1 archivo" : files.length + " archivos"}`;
+  if (donde === "captura" && !otros.length){
+    for (const f of imgs) borrador.fotos.push(await reducirFoto(f)); tocado = true; pintarAdjuntos(); guardarCapturaPronto();
+    return toast(imgs.length === 1 ? "Foto añadida" : `${imgs.length} fotos añadidas`, "camara");
+  }
+  if (donde === "captura"){   // la nota nueva lleva documentos: se pasa al editor con lo escrito, para guardarla con todo
+    const n = notaBase(new Date()); n.titulo = $("#cTitulo").value.trim() || undefined; if (!n.titulo) delete n.titulo; n.texto = $("#cTexto").value.trim(); n.ambito = ambitoSel();
+    const fotosPrevias = [...(borrador.fotos || [])];
+    nuevoBorrador(); borrarCapturaGuardada?.(); cerrarCapturaPC(false); refrescar(); abrirEdicion(n);
+    for (const b of fotosPrevias) eAdj.nuevas.push(b);
+    donde = "editor";
+  }
+  if (donde !== "editor" || !$("#hEditar").classList.contains("on") || !editando){ const n = notaBase(new Date()); n.titulo = files.length === 1 ? files[0].name.replace(/\.[a-z0-9]{1,5}$/i, "") : `${files.length} archivos`; abrirEdicion(n); }
+  for (const f of imgs) eAdj.nuevas.push(await reducirFoto(f));
+  for (const f of otros) eAdj.nuevosArch.push({blob: f, nombre: f.name, tipo: f.type || "application/octet-stream"});
+  pintarAdjEdicion(); guardarEdicionPronto();
+  toast(`${resumen} en la nota. Pulsa Guardar (o ciérrala) para conservarlo`, "clip", 4500);
+}
+const conArchivos = e => [...(e.dataTransfer?.types || [])].includes("Files");
+let soltarArchCont = 0;
+function avisoSoltarArch(on){
+  let a = $("#soltarArch");
+  if (!on){ soltarArchCont = 0; a?.remove(); return; }
+  if (a) return;
+  a = document.createElement("div"); a.id = "soltarArch"; a.className = "soltar-arch";
+  const txt = capturaPC ? "Suelta para añadirlo a la nota nueva" : $("#hEditar").classList.contains("on") ? "Suelta para adjuntarlo a esta nota" : "Suelta para crear una nota con estos archivos";
+  a.innerHTML = `<div>${ic("clip")}<b>${txt}</b><small>Fotos, PDF, documentos… hasta 50 MB cada uno</small></div>`; document.body.appendChild(a);
+}
+document.addEventListener("dragenter", e => { if (esMovil() || notaArrastrada || !conArchivos(e) || LZ.abierto) return; soltarArchCont++; avisoSoltarArch(true); });
+document.addEventListener("dragleave", e => { if (!$("#soltarArch")) return; if (--soltarArchCont <= 0) avisoSoltarArch(false); });
+document.addEventListener("dragover", e => { if (esMovil() || notaArrastrada || !conArchivos(e) || LZ.abierto) return; e.preventDefault(); e.dataTransfer.dropEffect = "copy"; });
+document.addEventListener("drop", e => {
+  if (esMovil() || notaArrastrada || !conArchivos(e) || LZ.abierto) return;
+  e.preventDefault(); avisoSoltarArch(false);
+  const fs = [...(e.dataTransfer.files || [])]; if (!fs.length) return;
+  adjuntarArchivos(fs, capturaPC ? "captura" : $("#hEditar").classList.contains("on") ? "editor" : "nueva");
+});
+document.addEventListener("paste", e => {
+  if (esMovil() || LZ.abierto) return;
+  const enEditor = $("#hEditar").classList.contains("on") && !document.querySelector(".hoja.on:not(#hEditar)");
+  if (!capturaPC && !enEditor) return;
+  const cd = e.clipboardData; if (!cd) return;
+  const fs = [...(cd.files || [])]; if (!fs.length) return;
+  if (cd.types.includes("text/plain") && cd.getData("text/plain").trim() && fs.every(esImagen)) return;   // texto copiado con imagen (Word, web): se pega el texto
+  e.preventDefault(); e.stopPropagation();
+  adjuntarArchivos(fs.map((f, i) => f.name && f.name !== "image.png" ? f : new File([f], `Captura ${new Date().toLocaleString("es-ES").replace(/[/:]/g, "-")}${i ? " " + (i + 1) : ""}.${(f.type.split("/")[1] || "png").replace("jpeg", "jpg")}`, {type: f.type})), capturaPC ? "captura" : "editor");
+}, true);
+
+// Tablero: tareas en columnas Por hacer, A la espera y Hecho; se arrastran de una a otra
+const KB_COLS = [["hacer", "Por hacer", "tarea"], ["espera", "A la espera", "alarma"], ["hecho", "Hecho", "check"]];
+function pintarTablero(){
+  const fz = lsGet("chispa.tablero") || {}, lib = fz.lib || "", per = fz.per || "";
+  const ramaLib = lib ? descendientes(lib) : null;
+  const base = deNotas().filter(n => !enArchivo(n) && !n.ancla && !notaConsulta(n) && enFoco(n) && !enAlmacen(n) && !n.tarjeta && (!ramaLib || ramaLib.has(n.carpeta)) && (!per || norm(n.para?.nombre || "") === norm(per) || norm(esperaDe(n)?.quien || "") === norm(per)));
+  const cols = {
+    hacer: base.filter(n => !n.hecha && !esperaDe(n) && !enPausa(n) && !bloqueada(n) && (conPlazo(n) || partirLista(n.texto).items.length)).sort((a, b) => ((a.fecha || "9999") + (a.hora || "99")).localeCompare((b.fecha || "9999") + (b.hora || "99"))),
+    espera: base.filter(n => esperaDe(n)).sort((a, b) => String(esperaDe(a).desde).localeCompare(String(esperaDe(b).desde))),
+    hecho: base.filter(n => n.hecha).sort((a, b) => (b.hechaEn || b.creada).localeCompare(a.hechaEn || a.creada)).slice(0, 40)};
+  const drag = arrastrable() ? ' draggable="true"' : "", hoy = hoyISO();
+  const tarjeta = (n, col) => { const c = carpetaDe(n), esp = esperaDe(n), l = partirLista(n.texto).items, hechos = l.filter(i => i.hecho).length;
+    return `<div class="kb-n${n.importante ? " imp" : ""}" data-abrir="${esc(n.id)}"${drag}><b>${esc(tituloPlano(n) || "(sin título)")}</b><div class="kb-meta">`
+      + (n.fecha && col !== "hecho" ? `<span class="${n.fecha < hoy ? "venc" : n.fecha === hoy ? "hoy" : ""}">${ic("cal")}${fechaRelativa(n.fecha)}${n.hora ? ", " + esc(n.hora) : ""}</span>` : "")
+      + (esp ? `<span>${ic("alarma")}${esc(esp.quien)} · ${haceDias(esp.desde)}</span>` : n.para?.nombre ? `<span>${ic("user")}${esc(n.para.nombre)}</span>` : "")
+      + (l.length ? `<span>${ic("lista")}${hechos} de ${l.length}</span>` : "") + (c ? `<span>${ic("libro")}${esc(c.nombre)}</span>` : "")
+      + (col === "hecho" && n.hechaEn ? `<span>${ic("check")}${fechaRelativaCorta(n.hechaEn)}</span>` : "") + `</div></div>`; };
+  const gente = [...new Set(deNotas().flatMap(n => [n.para?.nombre, esperaDe(n)?.quien]).filter(Boolean).map(x => x.trim()))].sort((a, b) => a.localeCompare(b, "es"));
+  $("#vTablero").innerHTML = cab("Tablero", "Tus tareas por estado. Arrastra una tarjeta a otra columna para cambiarla.")
+    + `<div class="kb-filtros"><label>${ic("libro")}<select id="kbLib"><option value="">Todas las libretas</option>${arbolLibretas().map(({c, nivel}) => `<option value="${esc(c.id)}"${c.id === lib ? " selected" : ""}>${"  ".repeat(nivel - 1)}${esc(c.nombre)}</option>`).join("")}</select></label>
+      <label>${ic("user")}<select id="kbPer"><option value="">Todas las personas</option>${gente.map(g => `<option${norm(g) === norm(per) ? " selected" : ""}>${esc(g)}</option>`).join("")}</select></label>
+      ${lib || per ? `<button type="button" class="enl" id="kbQuitar">${ic("x")}Quitar filtros</button>` : ""}</div>
+    <div class="kb">${KB_COLS.map(([k, t, i]) => `<div class="kb-col kb-${k}" data-kb="${k}"><div class="kb-cab">${ic(i)}<b>${t}</b><em>${cols[k].length}${k === "hecho" && cols.hecho.length === 40 ? "+" : ""}</em></div>
+      <div class="kb-lista">${cols[k].map(n => tarjeta(n, k)).join("") || `<p class="kb-vacio">${k === "hacer" ? "Nada por hacer. Las tareas y las notas con fecha salen aquí." : k === "espera" ? "Nada esperando. Arrastra aquí lo que depende de otra persona." : "Arrastra aquí lo que termines."}</p>`}</div>
+      ${k === "hacer" ? `<button type="button" class="kb-mas" id="kbNueva">${ic("mas")}Tarea</button>` : ""}</div>`).join("")}</div>`;
+  const guardarF = o => { lsSet("chispa.tablero", {...fz, ...o}); pintarTablero(); };
+  $("#kbLib").onchange = e => guardarF({lib: e.target.value}); $("#kbPer").onchange = e => guardarF({per: e.target.value});
+  if ($("#kbQuitar")) $("#kbQuitar").onclick = () => guardarF({lib: "", per: ""});
+  $("#kbNueva").onclick = () => { const n = notaBase(new Date()); n.tipo = "tarea"; if (lib) n.carpeta = lib; if (per) n.para = {categoria: "", nombre: per}; abrirEdicion(n); };
+  if (panelNota()) marcarAbierta(); if (seleccion.size) pintarSeleccion();
+}
+
+
+// Vista previa al dejar el ratón sobre una nota de cualquier lista (solo ordenador)
+let vpT = 0, vpFila = null;
+function quitarVistaPrevia(){ clearTimeout(vpT); vpFila = null; $("#vistaPrevia")?.remove(); }
+function mostrarVistaPrevia(f){
+  const n = notas.find(x => x.id === f.dataset.abrir); if (!n || !f.isConnected) return;
+  if ($("#hEditar").classList.contains("on") && editando === n) return;
+  const p = partesNota(n), l = partirLista(n.texto).items, c = carpetaDe(n), esp = esperaDe(n), hoy = hoyISO();
+  const texto = (p.desc || "").slice(0, 420) + ((p.desc || "").length > 420 ? "…" : "");
+  const meta = [n.fecha ? `<span class="${!n.hecha && n.fecha < hoy ? "venc" : ""}">${ic("cal")}${fechaRelativa(n.fecha)}${n.hora ? ", " + esc(n.hora) : ""}</span>` : "",
+    c ? `<span>${ic("libro")}${esc(c.nombre)}</span>` : "", esp ? `<span>${ic("alarma")}Espera de ${esc(esp.quien)}</span>` : n.para?.nombre ? `<span>${ic("user")}${esc(n.para.nombre)}</span>` : "",
+    etiquetasDe(n).length ? `<span>${ic("tag")}${etiquetasDe(n).slice(0, 4).map(e => "#" + esc(e)).join(" ")}</span>` : ""].filter(Boolean).join("");
+  const v = document.createElement("div"); v.id = "vistaPrevia"; v.className = "vista-previa"; v.setAttribute("role", "tooltip");
+  v.innerHTML = `<b class="vp-t">${esc(p.titulo || p.vacio || "Nota")}</b>${n.hecha ? `<span class="vp-hecha">${ic("check")}Hecha</span>` : ""}
+    ${texto ? `<p>${esc(texto)}</p>` : ""}
+    ${l.length ? `<ul>${l.slice(0, 7).map(i => `<li class="${i.hecho ? "on" : ""}${i.sub ? " sub" : ""}"><i></i>${esc(i.texto)}</li>`).join("")}${l.length > 7 ? `<li class="mas">y ${l.length - 7} más</li>` : ""}</ul>` : ""}
+    ${n.fotos?.length ? `<div class="vp-fotos">${n.fotos.slice(0, 4).map(r => `<img data-mini="${esc(r)}" alt="">`).join("")}${n.fotos.length > 4 ? `<em>+${n.fotos.length - 4}</em>` : ""}</div>` : ""}
+    ${(n.archivos || []).length || n.audio ? `<div class="vp-adj">${n.audio ? `<span>${ic("mic")}Nota de voz</span>` : ""}${(n.archivos || []).slice(0, 3).map(a => `<span>${ic("clip")}${esc(a.nombre)}</span>`).join("")}${(n.archivos || []).length > 3 ? `<span>y ${(n.archivos || []).length - 3} más</span>` : ""}</div>` : ""}
+    ${meta ? `<div class="vp-meta">${meta}</div>` : ""}
+    <small class="vp-pie">Anotada ${fechaRelativaCorta(n.creada)} · pulsa para abrirla</small>`;
+  document.body.appendChild(v); cargarMinis(v);
+  const rf = f.getBoundingClientRect(), w = v.offsetWidth, h = v.offsetHeight, m = 12;
+  let left = rf.right + 10, top = rf.top;
+  if (left + w > innerWidth - m) left = rf.left - w - 10;          // no cabe a la derecha: a la izquierda
+  if (left < m){ left = Math.max(m, Math.min(innerWidth - w - m, rf.left)); top = rf.bottom + 8; if (top + h > innerHeight - m) top = rf.top - h - 8; }   // ni a un lado ni a otro: debajo o encima
+  top = Math.max(m, Math.min(top, innerHeight - h - m));
+  v.style.left = left + "px"; v.style.top = top + "px";
+}
+document.addEventListener("mouseover", e => {
+  if (esMovil() || !matchMedia("(pointer:fine)").matches || notaArrastrada || capturaPC || lsGet("chispa.sinVistaPrevia")) return;
+  const f = e.target.closest?.("#main [data-abrir]");
+  if (f === vpFila) return;
+  quitarVistaPrevia(); if (!f) return;
+  vpFila = f; vpT = setTimeout(() => { if (vpFila === f && f.matches(":hover")) mostrarVistaPrevia(f); }, 650);
+});
+for (const ev of ["mousedown", "dragstart", "keydown", "wheel"]) document.addEventListener(ev, quitarVistaPrevia, true);
+addEventListener("scroll", quitarVistaPrevia, true); addEventListener("blur", quitarVistaPrevia);
+
+// Semana: las notas con fecha repartidas por días (para el repaso del viernes)
+let semanaIni = null;
+const diaMas = (iso, k) => { const d = new Date(iso + "T12:00"); d.setDate(d.getDate() + k); return isoDia(d); };
+const lunesSem = iso => { const d = new Date(iso + "T12:00"); return diaMas(iso, -((d.getDay() + 6) % 7)); };
+function pintarSemana(){
+  const hoy = hoyISO(); semanaIni = semanaIni || lunesSem(hoy);
+  const dias = [0, 1, 2, 3, 4, 5, 6].map(k => diaMas(semanaIni, k)), fin = dias[6], actual = semanaIni <= hoy && hoy <= fin;
+  const f = (iso, o) => new Date(iso + "T12:00").toLocaleDateString("es-ES", o);
+  const rango = semanaIni.slice(5, 7) === fin.slice(5, 7) ? `${f(semanaIni, {day: "numeric"})} – ${f(fin, {day: "numeric", month: "long"})}` : `${f(semanaIni, {day: "numeric", month: "short"})} – ${f(fin, {day: "numeric", month: "short"})}`;
+  const ns = deNotas().filter(n => n.fecha && n.fecha >= semanaIni && n.fecha <= fin && !enArchivo(n) && enFoco(n) && !enAlmacen(n) && !n.tarjeta);
+  const orden = (a, b) => (a.hecha - b.hecha) || (a.hora || "99").localeCompare(b.hora || "99") || a.creada.localeCompare(b.creada);
+  const venc = actual ? deNotas().filter(n => !n.hecha && !n.ancla && n.fecha && n.fecha < hoy && !enArchivo(n) && enFoco(n)).sort((a, b) => a.fecha.localeCompare(b.fecha)) : [];
+  const drag = arrastrable() ? ' draggable="true"' : "";
+  const tarjeta = n => { const c = carpetaDe(n); return `<div class="sem-n${n.hecha ? " hecha" : ""}${n.importante ? " imp" : ""}" data-abrir="${esc(n.id)}"${drag} title="${esc(tituloPlano(n) || "")}">${n.hora ? `<small>${esc(n.hora)}</small>` : ""}<span>${esc(tituloPlano(n) || "(sin título)")}</span>${c ? `<i>${esc(c.nombre)}</i>` : ""}</div>`; };
+  const pendSem = ns.filter(n => !n.hecha).length;
+  $("#vSemana").innerHTML = cab("Semana", `${capital(rango)} · ${pendSem ? `${pendSem} pendiente${pendSem === 1 ? "" : "s"}` : "nada pendiente"}`)
+    + `<div class="sem-nav"><button type="button" class="btn sec" data-sem="-1" aria-label="Semana anterior">${ic("atras")}</button><button type="button" class="btn sec${actual ? " on" : ""}" data-sem="0">Esta semana</button><button type="button" class="btn sec" data-sem="1" aria-label="Semana siguiente">${ic("adelante")}</button>
+      <span class="sem-pista">Arrastra una nota a otro día para cambiarle la fecha. Pulsa una para abrirla.</span></div>
+    ${venc.length ? `<div class="sem-venc"><div class="sem-cab"><b>Atrasadas</b><em>${venc.length}</em><span>Arrástralas a un día para darles fecha nueva</span></div><div class="sem-lista">${venc.map(tarjeta).join("")}</div></div>` : ""}
+    <div class="sem-grid">
+    ${dias.map(d => { const l = ns.filter(n => n.fecha === d).sort(orden);
+      return `<div class="sem-dia${d === hoy ? " hoy" : ""}${d < hoy ? " pasado" : ""}" data-sn="f:${d}"><div class="sem-cab"><b>${capital(f(d, {weekday: "short"}).replace(".", ""))}</b><span>${f(d, {day: "numeric"})}</span>${l.length ? `<em>${l.filter(n => !n.hecha).length || "✓"}</em>` : ""}</div>
+        <div class="sem-lista">${l.map(tarjeta).join("") || `<p class="sem-vacio">Nada</p>`}</div><button type="button" class="sem-mas" data-semnueva="${d}">${ic("mas")}Nota</button></div>`; }).join("")}</div>`;
+  $("#vSemana").querySelectorAll("[data-sem]").forEach(b => b.onclick = () => { const k = +b.dataset.sem; semanaIni = k ? diaMas(semanaIni, 7 * k) : lunesSem(hoyISO()); pintarSemana(); });
+  $("#vSemana").querySelectorAll("[data-semnueva]").forEach(b => b.onclick = () => { const n = notaBase(new Date()); n.fecha = b.dataset.semnueva; abrirEdicion(n); });
+  if (panelNota()) marcarAbierta();
+}
+
 /* ================= Navegación ================= */
-const VISTAS = [["anotar", "spark", "Anotar"], ["hoy", "sun", "Hoy"], ["notas", "libro", "Cuaderno"], ["estad", "grafico", "Estadísticas"], ["ajustes", "ajustes", "Ajustes"], ["ayuda", "ayuda", "Ayuda"]];
+const VISTAS = [["anotar", "spark", "Anotar"], ["hoy", "sun", "Hoy"], ["semana", "cal", "Semana"], ["tablero", "lista", "Tablero"], ["notas", "libro", "Cuaderno"], ["estad", "grafico", "Estadísticas"], ["ajustes", "ajustes", "Ajustes"], ["ayuda", "ayuda", "Ayuda"]];
 // Barra de navegación (la administración está en el portal interno de Astillero, no en la app)
 function pintarNav(){
   const boton = ([v, i, t]) => `<button data-v="${v}">${ic(i)}<span>${t}</span>${v === "hoy" ? '<span class="badge oculto"></span>' : ""}</button>`;
-  $("#sideNav").innerHTML = VISTAS.map(boton).join("");
+  $("#sideNav").innerHTML = `<button type="button" class="side-nueva" data-nueva title="Nueva nota (tecla N)">${ic("mas")}<span>Nueva nota</span><kbd>N</kbd></button>` + VISTAS.filter(([v]) => v !== "anotar").map(boton).join("")
+    + ((config.vistas || []).length ? `<p class="side-sec">Mis vistas</p>` + config.vistas.map(v => `<button type="button" class="side-vista${vistaAbierta === v.id && vista === "notas" ? " on" : ""}" data-mivista="${esc(v.id)}">${ic("estrella")}<span>${esc(v.nombre)}</span></button>`).join("") : "")
+    + `<button type="button" class="side-atajos" data-atajos title="Atajos de teclado">${ic("teclado")}<span>Atajos de teclado</span><kbd>?</kbd></button>`;
   $("#tabs").innerHTML = [["anotar", "spark", "Anotar"], ["hoy", "sun", "Hoy"], ["notas", "libro", "Cuaderno"], ["ajustes", "ajustes", "Más"]].map(boton).join("");
-  document.querySelectorAll("#sideNav button,#tabs button").forEach(b => b.onclick = () => { if (b.dataset.v === "notas" && vista === "notas" && (buzon || $("#q").value)){ $("#q").value = ""; abrirBuzon(null); } ver(b.dataset.v); });
+  $("#sideNav [data-nueva]").onclick = () => abrirCapturaPC();
+  $("#sideNav [data-atajos]").onclick = () => abrirAtajos();
+  $("#sideNav").querySelectorAll("[data-mivista]").forEach(b => b.onclick = () => abrirVistaPropia(b.dataset.mivista));
+  document.querySelectorAll("#sideNav button[data-v],#tabs button").forEach(b => b.onclick = () => { if (b.dataset.v === "notas" && vista === "notas" && (buzon || $("#q").value)){ $("#q").value = ""; abrirBuzon(null); } ver(b.dataset.v); });
   document.querySelectorAll("#sideNav button,#tabs button").forEach(b => b.classList.toggle("activo", b.dataset.v === vista || (b.closest("#tabs") && b.dataset.v === "ajustes" && (vista === "estad" || vista === "ayuda"))));
   pintarBadges?.();
 }
 let vista = "anotar";
+// En el ordenador, «Anotar» no es una pantalla: es una ventana «Nueva nota» encima de lo que estés viendo
+let capturaPC = false, vistaBajo = "hoy";
+function abrirCapturaPC(){
+  if (!capturaPC){ vistaBajo = vista && vista !== "anotar" ? vista : "hoy"; capturaPC = true; }
+  if (panelNota() && $("#hEditar").classList.contains("on")) cerrarEditorGuardando();
+  vista = "anotar"; document.body.classList.add("captura-pc");
+  document.querySelectorAll("#main>section").forEach(s => s.classList.toggle("oculto", s.dataset.v !== vistaBajo && s.dataset.v !== "anotar"));
+  prepararTeclado(); requestAnimationFrame(() => { ajustarLienzo(); crecerTitulo($("#cTitulo")); }); setTimeout(() => $("#cTexto").focus(), 50);
+}
+function cerrarCapturaPC(refrescarDebajo = true){
+  if (!capturaPC) return;
+  if (rec || guia){ toast("Termina primero la grabación", "mic"); return false; }
+  capturaPC = false; document.body.classList.remove("captura-pc"); $("#vAnotar").classList.add("oculto"); vista = vistaBajo;
+  if (refrescarDebajo) refrescar();
+  return true;
+}
 pintarNav();
 function ver(v){
+  if (v === "anotar" && !esMovil()) return abrirCapturaPC();
+  if (capturaPC && cerrarCapturaPC(false) === false) return;
+  if (panelNota() && $("#hEditar").classList.contains("on") && v !== vista) cerrarEditorGuardando();
+  if (v !== vista) limpiarSeleccion();
   // Estadísticas y Ayuda se abren desde Ajustes: el «atrás» del móvil vuelve a Ajustes
   if ((v === "estad" || v === "ayuda") && vista === "ajustes" && esMovil()) try { history.pushState({sub: true}, ""); } catch(e){}
   vista = v;
@@ -5064,24 +6303,31 @@ function ver(v){
 // (los botones se enganchan en pintarNav)
 document.addEventListener("click", e => { const b = e.target.closest("[data-volver]"); if (!b) return; if (history.state?.sub) history.back(); else ver(b.dataset.volver); });
 addEventListener("popstate", () => { if ((vista === "estad" || vista === "ayuda") && !document.querySelector(".hoja.on")) ver("ajustes"); });
-function refrescar(){ if (vista === "hoy" || vista === "notas") setTimeout(revisarCompartidas, 400); ({anotar: () => {}, hoy: pintarHoy, notas: pintarNotas, estad: pintarEstad, ajustes: pintarAjustes, ayuda: pintarAyuda})[vista]?.(); pintarEstado(); pintarBadges(); }
+function refrescar(){ if (vista === "hoy" || vista === "notas") setTimeout(revisarCompartidas, 400); ({anotar: () => {}, hoy: pintarHoy, semana: pintarSemana, tablero: pintarTablero, notas: pintarNotas, estad: pintarEstad, ajustes: pintarAjustes, ayuda: pintarAyuda})[vista]?.(); pintarEstado(); pintarBadges(); if (panelNota()) marcarAbierta(); if (seleccion.size) pintarSeleccion(); }
 function pintarBadges(){
   const hoy = hoyISO(), n = deNotas().filter(x => !x.hecha && (x.ancla || (x.fecha && x.fecha <= hoy))).length;
   document.querySelectorAll(".badge").forEach(b => { b.textContent = n; b.classList.toggle("oculto", !n); });
 }
-const cab = (titulo, sub = "", volver = "") => `<div class="cab">${volver ? `<button class="cab-volver" type="button" data-volver="${volver}" aria-label="Volver a Ajustes" title="Volver a Ajustes">${ic("atras")}</button>` : ""}<div><h1>${titulo}</h1>${sub ? `<div class="sub">${sub}</div>` : ""}</div><div class="esp"></div><button class="sync cab-sync" data-sync></button></div>`;
+const BTN_AYUDA = `<button class="ibtn cab-ayuda" type="button" data-ayuda-pant aria-label="Ayuda de esta pantalla" title="Ayuda de esta pantalla">?</button>`;
+const cab = (titulo, sub = "", volver = "") => `<div class="cab">${volver ? `<button class="cab-volver" type="button" data-volver="${volver}" aria-label="Volver a Ajustes" title="Volver a Ajustes">${ic("atras")}</button>` : ""}<div><h1>${titulo}</h1>${sub ? `<div class="sub">${sub}</div>` : ""}</div><div class="esp"></div>${BTN_AYUDA}<button class="sync cab-sync" data-sync></button></div>`;
 const seccion = (cls, icono, titulo, lista, opts = {}) => lista.length ? `<div class="seccion ${cls}"><h3>${ic(icono)}${titulo}<span class="c">${lista.length}</span></h3><div class="lista">${lista.map(n => fila(n, opts)).join("")}</div></div>` : "";
 
 function pintarHoy(){
   const hoy = hoyISO(), en7 = masDias(7), ayer = masDias(-1);
-  const todas = deNotas().filter(n => !esAlgunDia(n)), pend = todas.filter(n => !n.hecha);
+  const todas = deNotas().filter(n => !fueraDeHoy(n)), pend = todas.filter(n => !n.hecha);
   const anclas = pend.filter(n => n.ancla), vencidas = pend.filter(n => !n.ancla && n.fecha && n.fecha < hoy), deHoy = pend.filter(n => !n.ancla && n.fecha === hoy);
-  const nocturnas = todas.filter(n => n.nocturna && !n.ancla && isoDia(new Date(n.creada)) >= ayer && !(n.fecha && n.fecha <= hoy));
   const clave = n => (n.fecha || "") + (n.hora || "99");
   const proximas = pend.filter(n => n.fecha && n.fecha > hoy && n.fecha <= en7).sort((a, b) => clave(a).localeCompare(clave(b)));
   deHoy.sort((a, b) => clave(a).localeCompare(clave(b)));
-  const capturadas = todas.filter(n => isoDia(new Date(n.creada)) === hoy && !n.ancla && !(n.fecha && n.fecha <= en7) && !n.nocturna);
-  const h = new Date().getHours(), saludo = h < 14 ? "Buenos días" : h < 21 ? "Buenas tardes" : "Buenas noches";
+  // «Recién anotado»: todo lo que has apuntado en las últimas 24 horas, de día o de noche (las de noche llevan la luna).
+  // En la vista completa no se repite lo que ya sale arriba con fecha; con el filtro elegido sale todo.
+  const desde24 = new Date(Date.now() - 864e5).toISOString();
+  const recientesTodas = todas.filter(n => n.creada >= desde24 && !n.ancla).sort((a, b) => b.creada.localeCompare(a.creada));
+  const recientes = recientesTodas.filter(n => !(n.fecha && n.fecha <= en7));
+  // «Rápidas»: lo que lleva 5 minutos o menos (la regla de los dos minutos de GTD): para quitárselo de en medio en un hueco
+  const rapidasTodas = todas.filter(n => !n.hecha && !n.ancla && +n.duracion > 0 && +n.duracion <= 5 && !enArchivo(n) && !esperaDe(n));
+  const rapidas = rapidasTodas.filter(n => !(n.fecha && n.fecha <= en7) && !recientes.includes(n));
+  const h = new Date().getHours(), saludo = h < 6 ? "Buenas noches" : h < 14 ? "Buenos días" : h < 21 ? "Buenas tardes" : "Buenas noches";
   const nada = !anclas.length && !vencidas.length && !deHoy.length;
   // Las píldoras de arriba son filtros: tocar una enseña solo eso; tocarla otra vez (o «Todo») vuelve a la vista completa
   let f = lsGet("chispa.filtroHoy") || "";
@@ -5091,39 +6337,52 @@ function pintarHoy(){
   const reclamar = esperas.filter(n => diasDesde(esperaDe(n).desde) >= ESPERA_AVISO && !(n.fecha && n.fecha >= hoyISO()));
   const porAclarar = organizar() ? todas.filter(sinAclarar) : [];
   const sitios = organizar() ? Object.keys(DONDE).map(k => [k, enSitio(k)]).filter(([, l]) => l.length) : [];
-  if (f === "vencidas" && !vencidas.length || f === "anclas" && !anclas.length || f === "capturado" && !capturadas.length || f === "noche" && !nocturnas.length) f = "";
+  if (f === "capturado" || f === "noche") f = "recientes";   // filtros antiguos
+  if (f === "vencidas" && !vencidas.length || f === "anclas" && !anclas.length) f = "";
+  if (f === "recientes" && !recientesTodas.length) f = "";
+  if (f === "rapidas" && !rapidasTodas.length) f = "";
   if (f.startsWith("d:") && !sitios.some(([k]) => "d:" + k === f)) f = "";
   if (f === "esperando" && !esperas.length) f = "";
   const pild = (k, n, txt, cls = "") => `<button type="button" class="pildora filtro ${cls} ${f === k ? "on" : ""}" data-fhoy="${k}" aria-pressed="${f === k}"><b>${n}</b> ${txt}</button>`;
   const ver = k => !f || f === k;
-  $("#vHoy").innerHTML = cab("Hoy", `${saludo}. ${capital(fechaLarga(hoy))}`)
-    + `<div class="resumen" role="group" aria-label="Filtrar">
-        ${f ? `<button type="button" class="pildora filtro todo" data-fhoy="">${ic("x")}Ver todo</button>` : ""}
-        ${pild("hoy", deHoy.length, "para hoy")}
-        ${vencidas.length ? pild("vencidas", vencidas.length, vencidas.length === 1 ? "vencida" : "vencidas", "alerta") : ""}
-        ${pild("semana", proximas.length, "esta semana")}
-        ${anclas.length ? pild("anclas", anclas.length, "por recordar") : ""}
-        ${capturadas.length ? pild("capturado", capturadas.length, capturadas.length === 1 ? "capturada hoy" : "capturadas hoy") : ""}
-        ${nocturnas.length ? pild("noche", nocturnas.length, nocturnas.length === 1 ? "idea de anoche" : "ideas de anoche") : ""}
-        ${esperas.length ? pild("esperando", esperas.length, "a la espera", reclamar.length ? "alerta" : "") : ""}
-      </div>`
-    + (porAclarar.length && !f ? `<button class="aclarar" data-vaciar>${ic("bandeja")}<span><b>${porAclarar.length} ${porAclarar.length === 1 ? "nota por aclarar" : "notas por aclarar"}</b><small>Decide en un momento qué es cada una</small></span><span class="ir">Vaciar</span></button>` : "")
-    + (sitios.length ? `<div class="resumen sitios" role="group" aria-label="Dónde"><span class="r-lbl">${ic("pin")}Dónde</span>${sitios.map(([k, l]) => `<button type="button" class="pildora filtro sitio ${f === "d:" + k ? "on" : ""}" data-fhoy="d:${k}" aria-pressed="${f === "d:" + k}">${ic(DONDE[k][1])}<b>${l.length}</b> ${DONDE[k][0].toLowerCase()}</button>`).join("")}</div>` : "")
+  const menusHoy = () => [
+    {k: "cuando", t: "Cuándo", icono: "cal", items: [vencidas.length && {k: "vencidas", t: "Vencidas", corto: "Vencidas", n: vencidas.length, alerta: true}, (deHoy.length || f === "hoy") && {k: "hoy", t: "Para hoy", corto: "Hoy", n: deHoy.length},
+      (proximas.length || f === "semana") && {k: "semana", t: "Esta semana", corto: "Semana", n: proximas.length}].filter(Boolean)},
+    {k: "pend", t: "Pendiente", icono: "bandeja", items: [anclas.length && {k: "anclas", t: "Por recordar", corto: "Por recordar", n: anclas.length}, esperas.length && {k: "esperando", t: "A la espera de otros", corto: "A la espera", n: esperas.length, alerta: reclamar.length > 0},
+      recientesTodas.length && {k: "recientes", t: "Recién anotado (últimas 24 h)", corto: "Recientes", n: recientesTodas.length},
+      rapidasTodas.length && {k: "rapidas", t: "Rápidas (5 minutos o menos)", corto: "Rápidas", n: rapidasTodas.length}].filter(Boolean)},
+    {k: "donde", t: "Dónde", icono: "pin", items: sitios.map(([k, l]) => ({k: "d:" + k, t: DONDE[k][2], corto: DONDE[k][0], n: l.length, icono: DONDE[k][1]}))}];
+  $("#vHoy").innerHTML = cab("Hoy", `${saludo}. ${capital(fechaLarga(hoy))}${enFiestas() ? " · ¡Felices fiestas! ✨" : ""}`)
+    // Sin cuenta y con unas cuantas notas: recordar (sin agobiar) que solo están en este dispositivo
+    + (modoLocal() && notas.length >= 3 && Date.now() > (lsGet("chispa.recConectar") || 0)
+      ? `<div class="vac-2min conectar-hoy">${ic("nube")}<span><b>Tus ${notas.length} notas están solo en este dispositivo.</b> Conecta tu cuenta de Google o Microsoft y se guardan en tu nube: no las pierdes si cambias de móvil.</span><button class="btn" type="button" data-rc="si">Conectar</button><button class="wa-x" type="button" data-rc="no" aria-label="Ahora no">${ic("x")}</button></div>` : "")
+    // Filtros: una barra fija con tres menús desplegables (Cuándo, Pendiente, Dónde)
+    + (() => {
+      const grupos = menusHoy(), hay = grupos.some(g => g.items.length);
+      if (!hay && !f) return "";
+      return `<div class="menu-fijo menus-hoy" role="group" aria-label="Filtrar">${grupos.filter(g => g.items.length).map(g => { const sel = g.items.find(it => it.k === f), tot = g.items.reduce((t, it) => t + it.n, 0);
+        return `<button type="button" class="mf-btn${sel ? " on" : ""}${g.items.some(it => it.alerta) ? " alerta" : ""}" data-mh="${g.k}" aria-haspopup="menu" aria-expanded="false">${ic(g.icono)}<span>${esc(sel ? sel.corto : g.t)}</span><b>${sel ? sel.n : tot}</b>${ic("abajo")}</button>`; }).join("")}${f ? `<button type="button" class="mf-btn quitar" data-fhoy="" aria-label="Ver todo">${ic("x")}</button>` : ""}</div>`;
+    })()
+    // Lo que conviene hacer (repaso y aclarar), en una línea cada uno
+    + (!f && (tocaRepaso() || porAclarar.length) ? `<div class="hoy-acc">${tocaRepaso() ? `<button class="hacc repaso" data-repaso>${ic("lista")}<span>Repaso de la semana</span><b>Empezar</b></button>` : ""}${porAclarar.length ? `<button class="hacc" data-vaciar>${ic("bandeja")}<span>${porAclarar.length} por aclarar</span><b>Vaciar</b></button>` : ""}</div>` : "")
     + (nada && !f ? `<div class="vacio-grande"><div class="halo">${ic("sun")}</div><b>Nada pendiente para hoy</b><span>Lo que anotes con fecha aparecerá aquí el día que toque.</span></div>` : "")
     + (f === "hoy" && !deHoy.length ? `<div class="vacio-grande"><div class="halo">${ic("sun")}</div><b>Nada para hoy</b><span>Toca «Ver todo» para ver el resto.</span></div>` : "")
     + (f === "semana" && !proximas.length ? `<div class="vacio-grande"><div class="halo">${ic("cal")}</div><b>Nada en los próximos 7 días</b><span>Toca «Ver todo» para ver el resto.</span></div>` : "")
     + (ver("anclas") ? seccion("anclas", "ancla", "Por recordar", anclas, {resolver: true}) : "")
     + (ver("vencidas") ? seccion("vencidas", "alerta", "Vencidas", vencidas) : "")
     + (ver("hoy") ? seccion("", "cal", "Para hoy", deHoy) : "")
-    + (ver("capturado") ? seccion("", "spark", "Capturado hoy", capturadas, {hora: true}) : "")
+    + (ver("recientes") ? seccion("", "spark", "Recién anotado", f === "recientes" ? recientesTodas : recientes, {hora: true}) : "")
+    + (ver("rapidas") ? seccion("", "rayo", "Rápidas: hazlas en un hueco", f === "rapidas" ? rapidasTodas : rapidas) : "")
     + (!f && reclamar.length ? seccion("", "alarma", "Hace días que esperas", reclamar) : "")
     + (f === "esperando" ? seccion("", "alarma", "A la espera de otros", esperas) : "")
-    + (ver("noche") ? seccion("noche", "luna", "Ideas de anoche", nocturnas, {hora: true}) : "")
     + (ver("semana") ? seccion("", "lista", "Próximos días", proximas) : "")
     + sitios.filter(([k]) => f === "d:" + k).map(([k, l]) => seccion("", DONDE[k][1], DONDE[k][2], l)).join("")
     + `<div class="correo"><button class="btn sec" id="mailT">${ic("mail")}Resumen de trabajo</button><button class="btn sec" id="mailP">${ic("mail")}Resumen personal</button></div>`;
   $("#mailT").onclick = () => prepararCorreo("trabajo"); $("#mailP").onclick = () => prepararCorreo("personal");
   $("#vHoy").querySelectorAll("[data-fhoy]").forEach(b => b.onclick = () => { const k = b.dataset.fhoy; lsSet("chispa.filtroHoy", k && k !== f ? k : ""); pintarHoy(); });
+  $("#vHoy").querySelectorAll("[data-mh]").forEach(b => b.onclick = () => { const g = menusHoy().find(x => x.k === b.dataset.mh); if (!g) return;
+    abrirDesplegable(b, [...g.items.map(it => ({...it, on: it.k === f})), ...(f ? [{sep: " "}, {k: "", t: "Ver todo", icono: "x"}] : [])],
+      it => { lsSet("chispa.filtroHoy", it.k && it.k !== f ? it.k : ""); pintarHoy(); if (it.k) scrollTo({top: 0, behavior: "smooth"}); }); });
   cargarMinis($("#vHoy"));
 }
 function prepararCorreo(ambito){
@@ -5137,12 +6396,22 @@ function prepararCorreo(ambito){
   location.href = `mailto:${encodeURIComponent(dest || "")}?subject=${encodeURIComponent("Cuaderna: " + (ambito === "trabajo" ? "trabajo" : "personal") + ", " + fechaCorta(hoy))}&body=${encodeURIComponent(cuerpo)}`;
 }
 
+// Orden de la lista del Cuaderno: se recuerda por vista y por libreta. Las libretas de consulta (tarjetas…) van de la A a la Z.
+const ORDENES = [["auto", "Predeterminado", "estrella"], ["recientes", "Más recientes primero", "alarma"], ["antiguas", "Más antiguas primero", "alarma"],
+  ["az", "Alfabético (A → Z)", "lista"], ["za", "Alfabético (Z → A)", "lista"], ["fecha", "Por fecha de la nota", "cal"], ["cambios", "Últimos cambios", "pluma"]];
+const ORDEN_AUTO_TXT = ctx => ctx.startsWith("c:") ? (esConsulta(libPorId(ctx.slice(2)) || {}) ? "A → Z" : "pendientes primero") : ctx === "porhacer" ? "por fecha" : "más recientes";
+const ordenDe = ctx => (lsGet("chispa.orden") || {})[ctx] || "auto";
+const claveAlfa = n => norm(tituloPlano(n) || partesNota(n).titulo || "").replace(/^[^a-z0-9ñ]+/, "");
+const letraDe = n => { const c = claveAlfa(n)[0] || "#"; return /[0-9]/.test(c) ? "0–9" : /[a-zñ]/.test(c) ? c.toUpperCase() : "#"; };
 // Notas: buscador y filtros desplegables (una o varias opciones en cada uno; ninguna marcada = todas)
 const GRUPOS = [
   {k: "estado", et: "Estado", todos: "Todas", ops: [["pend", "Pendientes"], ["hecha", "Hechas"]]},
   {k: "ambito", et: "Ámbito", todos: "Todos", ops: [["trabajo", "Trabajo"], ["personal", "Personal"]]},
   {k: "tipo", et: "Tipo", todos: "Todos", ops: [["nota", "Notas"], ["tarea", "Tareas"], ["idea", "Ideas"], ["recordatorio", "Recordatorios"], ["ancla", "Anclas"]]},
-  {k: "cat", et: "Para quién", todos: "Todos", get ops(){ return [...catsVisibles().map(c => [c[0], c[2]]), ["", "Sin indicar"]]; }}];
+  {k: "cat", et: "Para quién", todos: "Todos", get ops(){ return [...catsVisibles().map(c => [c[0], c[2]]), ["", "Sin indicar"]]; }},
+  {k: "donde", et: "Dónde", todos: "Cualquiera", get ops(){ return [...Object.entries(DONDE).map(([k, v]) => [k, v[0]]), ["", "Sin indicar"]]; }},
+  {k: "tiempo", et: "Tiempo", todos: "Cualquiera", ops: [["5", "5 min o menos"], ["15", "Hasta 15 min"], ["30", "Hasta 30 min"], ["60", "Hasta 1 hora"], ["mas", "Más de 1 hora"], ["sin", "Sin estimar"]]},
+  {k: "cuando", et: "Cuándo", todos: "Cualquier día", ops: [["atrasada", "Atrasadas"], ["hoy", "Hoy"], ["semana", "Próximos 7 días"], ["despues", "Más adelante"], ["sin", "Sin fecha"]]}];
 let filtro = (() => { const g = lsGet("chispa.filtros"), f = {}; for (const x of GRUPOS) f[x.k] = Array.isArray(g?.[x.k]) ? g[x.k] : (x.k === "estado" ? ["pend"] : []); return f; })();
 let grupoAbierto = null;
 const resumenGrupo = g => { const sel = filtro[g.k]; if (!sel.length || sel.length === g.ops.length) return g.todos; if (sel.length === 1) return g.ops.find(o => o[0] === sel[0])?.[1] || g.todos; return g.ops.filter(o => sel.includes(o[0])).map(o => o[1]).join(", "); };
@@ -5150,9 +6419,12 @@ const filtroActivo = g => filtro[g.k].length > 0 && filtro[g.k].length < g.ops.l
 function pintarFiltros(){
   const hay = GRUPOS.some(g => g.k !== "estado" ? filtroActivo(g) : (norm($("#q").value).trim() || buzon === "todas") && !(filtro.estado.length === 1 && filtro.estado[0] === "pend"));
   const usarEstado = norm($("#q").value).trim() || buzon === "todas";
-  $("#filtros").innerHTML = GRUPOS.filter(g => g.k !== "estado" || usarEstado).map(g => `<button class="desp ${filtroActivo(g) ? "on" : ""} ${grupoAbierto === g.k ? "abierto" : ""}" data-g="${g.k}" aria-haspopup="true" aria-expanded="${grupoAbierto === g.k}">
+  const ctxOrden = libretaAbierta() ? "c:" + libretaAbierta() : buzon || "todas", ordenAct = ordenDe(ctxOrden), ordenTxt = ORDENES.find(o => o[0] === ordenAct)?.[1] || "";
+  $("#filtros").innerHTML = `<button class="desp ${ordenAct !== "auto" ? "on" : ""}" data-orden="${esc(ctxOrden)}" aria-haspopup="true"><span class="d-et">Orden</span><span class="d-val">${ordenAct === "auto" ? "Predeterminado" : esc(ordenTxt.replace(" primero", "").replace("Alfabético ", ""))}</span>${ic("abajo")}</button>` + GRUPOS.filter(g => g.k !== "estado" || usarEstado).map(g => `<button class="desp ${filtroActivo(g) ? "on" : ""} ${grupoAbierto === g.k ? "abierto" : ""}" data-g="${g.k}" aria-haspopup="true" aria-expanded="${grupoAbierto === g.k}">
       <span class="d-et">${g.et}</span><span class="d-val">${esc(resumenGrupo(g))}</span>${ic("abajo")}</button>`).join("")
-    + (hay ? `<button class="desp-limpiar" id="fLimpiar">${ic("x")}Quitar filtros</button>` : "");
+    + (hay ? `<button class="desp-limpiar" id="fLimpiar">${ic("x")}Quitar filtros</button>` : "")
+    + (hay || norm($("#q").value).trim() ? `<button class="desp-limpiar guardar-vista" id="fGuardarVista" title="Guarda esta combinación de filtros con un nombre para abrirla de un toque">${ic("estrella")}Guardar vista</button>` : "");
+  if ($("#fGuardarVista")) $("#fGuardarVista").onclick = guardarVistaPropia;
   if ($("#fLimpiar")) $("#fLimpiar").onclick = () => { for (const g of GRUPOS) filtro[g.k] = g.k === "estado" ? ["pend"] : []; guardarFiltros(); cerrarDesp(); pintarNotas(); };
 }
 function guardarFiltros(){ lsSet("chispa.filtros", filtro); }
@@ -5182,13 +6454,26 @@ function abrirDesp(k, boton){
   function aplicar(){ guardarFiltros(); pintarNotas(); }
 }
 function contarOpcion(k, v){ return deNotas().filter(n => valorFiltro(n, k) === v).length || ""; }
+const ESCALA_TIEMPO = ["5", "15", "30", "60"];
+function filtroIncluye(sel, k, v){
+  if (sel.includes(v)) return true;
+  if (k === "tiempo" && ESCALA_TIEMPO.includes(v)) return sel.some(x => ESCALA_TIEMPO.includes(x) && ESCALA_TIEMPO.indexOf(x) >= ESCALA_TIEMPO.indexOf(v));   // «hasta 30 min» incluye lo de 5 y 15
+  return false;
+}
 function valorFiltro(n, k){
   if (k === "estado") return n.hecha ? "hecha" : "pend";
   if (k === "ambito") return n.ambito || "trabajo";
   if (k === "tipo") return n.ancla ? "ancla" : (n.tipo || "nota");
+  if (k === "donde") return n.donde || "";
+  if (k === "tiempo"){ const d = +n.duracion || 0; return !d ? "sin" : d <= 5 ? "5" : d <= 15 ? "15" : d <= 30 ? "30" : d <= 60 ? "60" : "mas"; }
+  if (k === "cuando"){ const h = hoyISO(); return !n.fecha ? "sin" : n.fecha < h ? (n.hecha ? "atrasada" : "atrasada") : n.fecha === h ? "hoy" : n.fecha <= masDias(7) ? "semana" : "despues"; }
   return n.para?.categoria || "";
 }
-$("#filtros").addEventListener("click", e => { const b = e.target.closest("[data-g]"); if (!b) return; grupoAbierto === b.dataset.g ? cerrarDesp() : abrirDesp(b.dataset.g, b); });
+$("#filtros").addEventListener("click", e => {
+  const o = e.target.closest("[data-orden]");
+  if (o){ const ctx = o.dataset.orden, act = ordenDe(ctx);
+    return abrirDesplegable(o, ORDENES.map(([k, t, i]) => ({k, t: k === "auto" ? t + ` (${ORDEN_AUTO_TXT(ctx)})` : t, icono: i, on: k === act})), it => { const m = lsGet("chispa.orden") || {}; m[ctx] = it.k; lsSet("chispa.orden", m); pintarNotas(); }); }
+  const b = e.target.closest("[data-g]"); if (!b) return; grupoAbierto === b.dataset.g ? cerrarDesp() : abrirDesp(b.dataset.g, b); });
 document.addEventListener("pointerdown", e => { if (grupoAbierto && !e.target.closest("#despPanel,[data-g]")) cerrarDesp(); });
 $("#q").addEventListener("input", () => pintarNotas());
 function etiquetaDia(iso){ const d = isoDia(new Date(iso)); if (d === hoyISO()) return "Hoy"; if (d === masDias(-1)) return "Ayer"; return capital(fechaLarga(d)); }
@@ -5197,6 +6482,71 @@ const DIAS_ARCHIVO = 7;
 const hechaHace = n => Date.now() - new Date(n.hechaEn || n.actualizada || n.creada).getTime();
 const enArchivo = n => !!n.archivada || (n.hecha && hechaHace(n) > DIAS_ARCHIVO * 864e5);
 const esAlgunDia = n => !!n.algunDia && !n.fecha;
+// Fecha de inicio (como en OmniFocus): la tarea no aparece en Hoy, Por hacer ni el Tablero hasta ese día
+const aplazada = n => !!n.inicio && n.inicio > hoyISO();
+const enPausa = n => esAlgunDia(n) || aplazada(n);
+// Libretas de tarjetas de visita (la marcada y todas las que tiene dentro): son un almacén. Sus notas no salen en ninguna vista,
+// filtro, Hoy, Semana ni Tablero; solo al buscar a mano o al entrar en la libreta. Y nunca se marcan como hechas.
+function libretaTarjetas(id){
+  if (!id) return false;
+  const c = libPorId(id); if (!c) return false;
+  const ruta = rutaLib(c).reverse(), marcada = ruta.find(x => x.uso);
+  if (marcada) return marcada.uso === "tarjetas";
+  return ruta.some(x => /tarjetas?\s+de\s+visita/i.test(x.nombre || ""));   // sin marcar: por el nombre de la libreta o de la que la contiene
+}
+const enAlmacen = n => libretaTarjetas(n.carpeta);
+// Proyecto en orden (libreta marcada así): solo cuenta la siguiente tarea pendiente; las demás esperan su turno
+let cacheSig = {t: 0, m: new Map()};
+function bloqueada(n){
+  if (n.hecha || !n.carpeta || n._borrar) return false;
+  const c = libPorId(n.carpeta); if (!c || c.uso !== "proyecto") return false;
+  if (Date.now() - cacheSig.t > 400) cacheSig = {t: Date.now(), m: new Map()};
+  if (!cacheSig.m.has(c.id)) cacheSig.m.set(c.id, siguientePaso(c)?.id || null);
+  const sig = cacheSig.m.get(c.id); return !!sig && sig !== n.id;
+}
+const fueraDeHoy = n => enPausa(n) || bloqueada(n) || !enFoco(n) || enAlmacen(n) || !!n.tarjeta;
+// Modo foco: mientras está puesto, Hoy, Semana, el Tablero y el Cuaderno solo enseñan una libreta (con las de dentro) o una persona
+let foco = lsGet("chispa.foco") || null, focoRama = null;
+function enFoco(n){ if (!foco) return true; if (foco.tipo === "c"){ if (!focoRama || focoRama.id !== foco.id) focoRama = {id: foco.id, s: descendientes(foco.id)}; return focoRama.s.has(n.carpeta); } return norm(n.para?.nombre || "") === norm(foco.id) || norm(esperaDe(n)?.quien || "") === norm(foco.id); }
+function ponerFoco(f){ if (f && !esPlus()) return abrirPlus("foco"); foco = f; focoRama = null; lsSet("chispa.foco", f); pintarFoco(); refrescar(); if (f) toast(`Foco en ${f.nombre}: solo verás lo suyo hasta que salgas`, "pin", 4000); }
+function pintarFoco(){
+  let b = $("#focoBar");
+  if (!foco){ b?.remove(); document.body.classList.remove("con-foco"); return; }
+  if (!b){ b = document.createElement("div"); b.id = "focoBar"; b.className = "foco-bar"; document.body.appendChild(b); b.onclick = e => { if (e.target.closest("[data-salir-foco]")) ponerFoco(null); }; }
+  document.body.classList.add("con-foco");
+  b.innerHTML = `${ic("pin")}<span>Foco: <b>${esc(foco.nombre)}</b></span><button type="button" data-salir-foco>Salir</button>`;
+}
+setTimeout(pintarFoco, 0);
+// Tareas que se repiten: al marcarla hecha, la misma nota pasa a la siguiente fecha (y sus casillas se desmarcan)
+const REPITE = [["", "No se repite"], ["diaria", "Cada día"], ["laborables", "De lunes a viernes"], ["semanal", "Cada semana"], ["quincenal", "Cada dos semanas"], ["mensual", "Cada mes"], ["anual", "Cada año"]];
+const DURACIONES = [[5, "5 min"], [15, "15 min"], [30, "30 min"], [60, "1 hora"], [120, "2 horas"], [240, "Media jornada"]];
+const textoDuracion = m => (DURACIONES.find(x => x[0] === +m) || [0, m + " min"])[1];
+const textoRepite = k => (REPITE.find(x => x[0] === k) || [])[1] || "";
+function siguienteFecha(desde, k){
+  const d = new Date(desde + "T12:00"), dia = d.getDate();
+  if (k === "diaria") d.setDate(d.getDate() + 1);
+  else if (k === "laborables"){ do d.setDate(d.getDate() + 1); while (d.getDay() === 0 || d.getDay() === 6); }
+  else if (k === "semanal") d.setDate(d.getDate() + 7);
+  else if (k === "quincenal") d.setDate(d.getDate() + 14);
+  else if (k === "mensual"){ d.setDate(1); d.setMonth(d.getMonth() + 1); d.setDate(Math.min(dia, new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate())); }
+  else if (k === "anual"){ d.setDate(1); d.setFullYear(d.getFullYear() + 1); d.setDate(Math.min(dia, new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate())); }
+  else return null;
+  return isoDia(d);
+}
+// Si la nota se repite, la «completa» pasándola a la siguiente vez. Devuelve el estado anterior (para deshacer) o null si no se repite.
+function completarRepetida(n){
+  if (!n.repite || n.hecha) return null;
+  const hoy = hoyISO(), base = n.fecha && n.fecha > hoy ? n.fecha : n.fecha || hoy;
+  let sig = siguienteFecha(base, n.repite); while (sig && sig <= hoy) sig = siguienteFecha(sig, n.repite);
+  if (!sig) return null;
+  const antes = {fecha: n.fecha, inicio: n.inicio, texto: n.texto, hechasRep: n.hechasRep ? [...n.hechasRep] : undefined};
+  if (n.inicio && n.fecha){ const dif = Math.round((new Date(n.fecha + "T12:00") - new Date(n.inicio + "T12:00")) / 864e5); const d = new Date(sig + "T12:00"); d.setDate(d.getDate() - dif); n.inicio = isoDia(d); }
+  else if (n.inicio) n.inicio = sig;
+  n.fecha = sig; n.hechasRep = [hoy, ...(n.hechasRep || [])].slice(0, 30);
+  if (n.texto) n.texto = n.texto.replace(/^(\s*)\[[xX]\]/gm, "$1[ ]");
+  return antes;
+}
+function deshacerRepetida(n, antes){ for (const k of ["fecha", "inicio", "texto", "hechasRep"]){ if (antes[k] === undefined) delete n[k]; else n[k] = antes[k]; } }
 // «A la espera»: lo que depende de otra persona (marcado a mano o una nota que le pasaste y aún no ha terminado)
 const ESPERA_AVISO = 5;   // días esperando a partir de los cuales Hoy propone reclamar
 const esperaDe = n => {
@@ -5208,16 +6558,17 @@ const esperaDe = n => {
 const diasDesde = d => Math.max(0, Math.floor((Date.now() - new Date(d)) / 864e5));
 const haceDias = d => { const x = diasDesde(d); return x === 0 ? "desde hoy" : x === 1 ? "desde ayer" : `hace ${x} días`; };
 // Sin aclarar: anotado y aún sin decidir qué es (ni fecha, ni dónde, ni libreta, ni algún día, ni a la espera)
-const sinAclarar = n => !n.hecha && !n._borrar && !enArchivo(n) && !esAlgunDia(n) && !esperaDe(n) && !n.fecha && !n.donde && !n.carpeta && n.tipo !== "idea" && !n.sueno && !n.nocturna && !n.ancla;
+const sinAclarar = n => !n.hecha && !n._borrar && !enArchivo(n) && !enPausa(n) && !esperaDe(n) && !n.fecha && !n.donde && !n.carpeta && n.tipo !== "idea" && !n.sueno && !n.nocturna && !n.ancla;
 // Sugerencia de «dónde» por las primeras palabras, para preseleccionar al vaciar la entrada
 const dondeSugerido = n => { const t = (partesNota(n).titulo + " " + (n.texto || "")).toLowerCase().slice(0, 200);
   return /\b(llamar|llama|telefonear|hablar con|preguntar a)\b/.test(t) ? "llamar" : /\b(correo|email|e-mail|presupuesto|factura|enviar|mandar|pedido|oferta|excel|documento|web)\b/.test(t) ? "ordenador" : /\b(comprar|recoger|llevar|ir a|visitar|pasar por|visita)\b/.test(t) ? "fuera" : ""; };
 const conPlazo = n => !!n.fecha || n.tipo === "tarea" || n.tipo === "recordatorio";
 const BUZONES = [
   {k: "importantes", t: "Importantes", ic: "estrella", d: "Las que marcas con estrella", f: n => n.importante && !enArchivo(n)},
-  {k: "entrada", t: "Entrada", ic: "bandeja", d: "Anotado y aún sin clasificar", f: n => organizar() ? sinAclarar(n) : !n.hecha && !enArchivo(n) && !n.carpeta && !conPlazo(n) && n.tipo !== "idea" && !n.sueno && !n.nocturna && !esAlgunDia(n)},
-  {k: "porhacer", t: "Por hacer", ic: "tarea", d: "Tareas y notas con fecha", f: n => !n.hecha && !enArchivo(n) && conPlazo(n) && !esAlgunDia(n)},
+  {k: "entrada", t: "Entrada", ic: "bandeja", d: "Anotado y aún sin clasificar", f: n => organizar() ? sinAclarar(n) : !n.hecha && !enArchivo(n) && !n.carpeta && !conPlazo(n) && n.tipo !== "idea" && !n.sueno && !n.nocturna && !enPausa(n)},
+  {k: "porhacer", t: "Por hacer", ic: "tarea", d: "Tareas y notas con fecha", f: n => !n.hecha && !enArchivo(n) && conPlazo(n) && !enPausa(n) && !bloqueada(n)},
   {k: "esperando", t: "A la espera", ic: "alarma", d: "Lo que depende de otra persona", f: n => !enArchivo(n) && !!esperaDe(n) && !notaConsulta(n), soloOrg: true},
+  {k: "programadas", t: "Programadas", ic: "cal", d: "Tareas que aún no empiezan: salen solas el día que toca", f: n => !n.hecha && !enArchivo(n) && aplazada(n)},
   {k: "algundia", t: "Algún día", ic: "nube", d: "Lo que no toca ahora, sin fecha y fuera de Hoy", f: n => !n.hecha && !enArchivo(n) && esAlgunDia(n), soloOrg: true},
   {k: "ideas", t: "Ideas", ic: "idea", d: "Para pensarlas con calma", f: n => !n.hecha && !enArchivo(n) && n.tipo === "idea" && !n.fecha && !n.sueno && !n.nocturna},
   {k: "suenos", t: "Sueños", ic: "luna", d: "Lo que piensas de noche y al despertar", f: n => (n.sueno || n.nocturna) && !enArchivo(n)},
@@ -5246,7 +6597,8 @@ function consultaAuto(c){
 }
 function esConsulta(c){
   const ruta = rutaLib(c).reverse();
-  const marcada = ruta.find(x => x.uso === "consulta" || x.uso === "tareas");
+  const marcada = ruta.find(x => x.uso === "consulta" || x.uso === "tareas" || x.uso === "proyecto" || x.uso === "tarjetas");
+  if (marcada?.uso === "tarjetas") return true;
   if (marcada) return marcada.uso === "consulta";
   return ruta.some(consultaAuto);
 }
@@ -5438,7 +6790,7 @@ function tarjetaLibreta(c, ns = deNotas()){
   const t = temaLibreta(c);
   return `<div class="libreta" data-libid="${esc(c.id)}"${matchMedia("(pointer:fine)").matches ? ` draggable="true" title="Arrastra para moverla dentro de otra libreta"` : ""} style="--lib:${t.color}">${arteLibreta(t)}<button class="lib-abrir" data-buzon="c:${esc(c.id)}"><span class="lib-ic">${ic(t.icono || (subs ? "carpeta" : "libro"))}</span><b>${esc(c.nombre)}</b><small>${todas.length} nota${todas.length === 1 ? "" : "s"}${subs ? ` · ${subs} ${subs === 1 ? "libreta dentro" : "libretas dentro"}` : ""}${p ? ` · ${p} pendiente${p > 1 ? "s" : ""}` : ""}</small></button><button class="ibtn lib-menu" data-libm="${esc(c.id)}" aria-label="Editar la libreta">${ic("puntos")}</button></div>`;
 }
-function abrirBuzon(k){ buzon = k; busquedaGlobal = false; lsSet("chispa.buzon", k); cerrarDesp(); pintarNotas(); scrollTo(0, 0); }
+function abrirBuzon(k){ vistaAbierta = null; buzon = k; busquedaGlobal = false; lsSet("chispa.buzon", k); cerrarDesp(); pintarNotas(); scrollTo(0, 0); }
 function buzonDeNota(n){ if (enArchivo(n)) return "Archivo"; const c = carpetaDe(n); if (c && !n.hecha) return c.nombre; const b = BUZONES.find(x => x.k !== "importantes" && x.k !== "todas" && x.f(n)); return b?.t || ""; }
 function pintarNotas(){
   const q = norm($("#q").value).split(/\s+/).filter(Boolean);
@@ -5455,12 +6807,13 @@ function pintarNotas(){
   if (!q.length && !bz && !col){
     $("#filtros").classList.add("oculto"); $("#buzonCab").innerHTML = "";
     const ns = deNotas(), libs = hijasDe(null), etqs = todasEtiquetas();
+    const entradaN = ns.filter(BUZONES.find(b => b.k === "entrada").f).length;
     const vistas = BUZONES.filter(b => !b.soloOrg || organizar() || ns.some(b.f)).map(b => { const n = b.k === "todas" ? ns.length : ns.filter(b.f).length; return `<button class="vista ${b.k === "entrada" && n ? "dest" : ""}" data-buzon="${b.k}">${ic(b.ic)}${esc(b.k === "completadas" ? "Hechas" : b.t)}${n && b.k !== "completadas" && b.k !== "archivo" ? `<b>${n}</b>` : ""}</button>`; }).join("");
     const pilas = [...new Set(libs.map(c => c.pila || ""))].sort((a, b) => (a === "") - (b === "") || a.localeCompare(b));
     const tarjeta = c => tarjetaLibreta(c, ns);
     const gente = personas().slice(0, 8);
     $("#listaNotas").innerHTML = `<button class="preguntar" id="bzPreguntar">${ic("spark")}<span><b>Pregúntale a tus notas</b><small>${ia() ? "«¿Qué tengo esta semana?», «¿Qué hablé con el fontanero?»" : "Actívalo en Ajustes con tu clave de IA"}</small></span></button>
-      <div class="dia">Vistas rápidas</div><div class="vistas">${vistas}</div>
+      ${menuCuaderno()}
       <div class="dia" data-soltar-raiz>Libretas <span class="c">${archivadores().length}</span></div>
       ${pilas.map(p => { const l = libs.filter(c => (c.pila || "") === p); return `<div class="pila" data-pila="${esc(p)}">${p || pilas.length > 1 ? `<div class="pila-t">${ic("carpeta")}${esc(p || "Sin pila")}<span class="c">${l.length}</span></div>` : ""}<div class="libretas">${l.map(tarjeta).join("")}</div></div>`; }).join("")}
       ${libs.length ? "" : `<p class="ayuda-b">Crea libretas para lo que quieras guardar: recetas, facturas, un viaje… Dentro de cada una puedes crear otras, y agruparlas en pilas.</p>`}
@@ -5478,11 +6831,12 @@ function pintarNotas(){
   if (!grupoAbierto) pintarFiltros(); else document.querySelectorAll(".desp").forEach(b => { const g = GRUPOS.find(x => x.k === b.dataset.g); b.querySelector(".d-val").textContent = resumenGrupo(g); b.classList.toggle("on", filtroActivo(g)); });
   const titulo = enContexto ? `Resultados en ${ctxNombre}` : q.length ? "Resultados en todas las notas" : col ? col.nombre : bz.t;
   const ruta = car ? rutaLib(car) : [];
-  $("#buzonCab").innerHTML = (car && (ruta.length > 1 || pilaDe(car)) ? `<nav class="bz-ruta" aria-label="Dónde estás">${pilaDe(car) ? `<span>${esc(pilaDe(car))}</span>${ic("adelante")}` : ""}${ruta.slice(0, -1).map(x => `<button data-buzon="c:${esc(x.id)}">${esc(x.nombre)}</button>${ic("adelante")}`).join("")}</nav>` : "")
+  $("#buzonCab").innerHTML = (!q.length ? menuCuaderno() : "") + (car && (ruta.length > 1 || pilaDe(car)) ? `<nav class="bz-ruta" aria-label="Dónde estás">${pilaDe(car) ? `<span>${esc(pilaDe(car))}</span>${ic("adelante")}` : ""}${ruta.slice(0, -1).map(x => `<button data-buzon="c:${esc(x.id)}">${esc(x.nombre)}</button>${ic("adelante")}`).join("")}</nav>` : "")
     + `<div class="bz-cab"><button class="ibtn" id="bzVolver" aria-label="Volver a los buzones">${ic("atras")}</button>
     <div class="bz-tit"${car && !q.length ? ` style="--lib:${temaLibreta(car).color}"` : ""}>${car && !q.length ? `<span class="lib-ic">${ic(temaLibreta(car).icono || "libro")}</span>` : ic(q.length && !enContexto ? "buscar" : car ? "libro" : etq ? "tag" : bz.ic)}<span>${esc(titulo)}</span></div>
     ${car ? `<button class="ibtn" id="bzMenu" aria-label="Opciones de la libreta">${ic("puntos")}</button>` : ""}</div>
-    ${car && !q.length ? `<div class="bz-nuevas"><button class="btn sec" id="bzNuevaEn">${ic("mas")}Nueva nota en esta libreta</button>${nivelLib(car) < MAX_NIVEL ? `<button class="btn sec" id="bzSubLib">${ic("carpeta")}Nueva libreta dentro ${chipPlus("jerarquia")}</button>` : ""}</div>` : ""}
+    ${car && !q.length ? `<div class="bz-nuevas"><button class="btn sec" id="bzNuevaEn" title="Nueva nota en esta libreta">${ic("mas")}Nueva nota</button>${nivelLib(car) < MAX_NIVEL ? `<button class="btn sec" id="bzSubLib" title="Nueva libreta dentro de esta">${ic("carpeta")}Libreta dentro ${chipPlus("jerarquia")}</button>` : ""}</div>` : ""}
+    ${car && !q.length ? `<div id="bzPaso"></div>` : ""}
     ${q.length && ctxNombre ? `<button class="enl bz-alcance" id="bzAlcance">${ic("buscar")}${enContexto ? "Buscar en todas las notas" : `Buscar solo en ${esc(ctxNombre)}`}</button>` : ""}`;
   if ($("#bzAlcance")) $("#bzAlcance").onclick = () => { busquedaGlobal = !busquedaGlobal; pintarNotas(); };
   $("#bzVolver").onclick = () => { $("#q").value = ""; const pd = car && libPadre(car); abrirBuzon(pd ? "c:" + pd.id : null); };   // dentro de una libreta, se sube un nivel
@@ -5490,12 +6844,15 @@ function pintarNotas(){
   if ($("#bzSubLib")) $("#bzSubLib").onclick = () => conPlus("jerarquia", () => abrirLibreta(null, car.id));
   if ($("#bzMenu")) $("#bzMenu").onclick = () => abrirLibreta(car);
   if ($("#bzNuevaEn")) $("#bzNuevaEn").onclick = () => { const n = notaBase(new Date()); n.carpeta = car.id; abrirEdicion(n); };
+  pintarSiguientePaso(car && !q.length ? car : null);
   const usarEstado = q.length || bz?.k === "todas";
   const subLibs = car ? descendientes(car.id) : new Set();   // al buscar dentro de una libreta, también en las que tiene dentro
   const hijasHtml = car && !q.length && hijasDe(car.id).length ? `<div class="dia">Libretas dentro <span class="c">${hijasDe(car.id).length}</span></div><div class="libretas">${hijasDe(car.id).map(c => tarjetaLibreta(c)).join("")}</div>${"" }` : "";
   let lista = deNotas().filter(n => {
+    if (!enFoco(n)) return false;
+    if ((enAlmacen(n) || n.tarjeta) && !q.length && !car) return false;
     if (!q.length || enContexto){ if (car ? (q.length ? !subLibs.has(n.carpeta) : n.carpeta !== car.id) : etq ? !etiquetasDe(n).some(e => norm(e) === norm(etq)) : !bz.f(n)) return false; }
-    for (const g of GRUPOS){ if (g.k === "estado" && !usarEstado) continue; if (filtro[g.k].length && !filtro[g.k].includes(valorFiltro(n, g.k))) return false; }
+    for (const g of GRUPOS){ if (g.k === "estado" && !usarEstado) continue; if (filtro[g.k].length && !filtroIncluye(filtro[g.k], g.k, valorFiltro(n, g.k))) return false; }
     if (q.length){ const h = norm([n.titulo, n.texto, n.transcripcion, etiquetasDe(n).map(e => "#" + e).join(" "), n.ia?.textoFotos, Object.values(n.textoArch || {}).join(" "), n.textoWeb, (n.archivos || []).map(a => a.nombre).join(" "), n.para?.nombre, CAT[n.para?.categoria], TIPOS[n.tipo]?.[0], n.terminal, fechaLarga(n.creada), n.fecha ? fechaLarga(n.fecha) : "", n.nocturna ? "noche nocturna" : "", n.ancla ? "ancla" : "", carpetaDe(n)?.nombre, n.importante ? "importante estrella" : "", n.ia?.textoFotos, n.ia?.resumen].join(" ")); if (!q.every(p => h.includes(p))) return false; }
     return true;
   });
@@ -5514,6 +6871,17 @@ function pintarNotas(){
   else if (bz?.k === "completadas"){ lista.sort((a, b) => (b.hechaEn || b.creada).localeCompare(a.hechaEn || a.creada)); grupoDe = n => "Hechas " + etiquetaDia(n.hechaEn || n.creada).toLowerCase(); }
   else if (col){ const orden = n => enArchivo(n) ? 2 : n.hecha ? 1 : 0; lista.sort((a, b) => orden(a) - orden(b) || b.creada.localeCompare(a.creada)); grupoDe = n => ["Pendientes", "Hechas", "Archivadas"][orden(n)]; }
   else if (q.length && !enContexto){ grupoDe = n => buzonDeNota(n) || "Otras"; const pos = t => { const i = BUZONES.findIndex(b => b.t === t); return i < 0 ? 50 : i; }; lista.sort((a, b) => pos(buzonDeNota(a)) - pos(buzonDeNota(b)) || b.creada.localeCompare(a.creada)); }
+  // orden elegido por la persona (o el de las libretas de consulta: alfabético por letras)
+  const ctxO = car ? "c:" + car.id : bz?.k || "todas";
+  let ord = ordenDe(ctxO); if (ord === "auto" && car && esConsulta(car) && !q.length) ord = "az";
+  if (ord !== "auto"){
+    const fCambio = n => n.actualizada || n.creada;
+    if (ord === "recientes" || ord === "antiguas"){ lista.sort((a, b) => ord === "recientes" ? b.creada.localeCompare(a.creada) : a.creada.localeCompare(b.creada)); grupoDe = n => etiquetaDia(n.creada); }
+    else if (ord === "az" || ord === "za"){ lista.sort((a, b) => claveAlfa(a).localeCompare(claveAlfa(b), "es", {numeric: true}) * (ord === "za" ? -1 : 1)); grupoDe = letraDe; opciones = {}; }
+    else if (ord === "fecha"){ lista.sort((a, b) => ((a.fecha || "9999") + (a.hora || "99")).localeCompare((b.fecha || "9999") + (b.hora || "99")) || b.creada.localeCompare(a.creada));
+      grupoDe = n => !n.fecha ? "Sin fecha" : n.fecha < hoy ? "Atrasadas" : n.fecha === hoy ? "Hoy" : n.fecha === manana ? "Mañana" : n.fecha <= semana ? "Esta semana" : "Más adelante"; opciones = {}; }
+    else if (ord === "cambios"){ lista.sort((a, b) => String(fCambio(b)).localeCompare(String(fCambio(a)))); grupoDe = n => "Cambiada " + etiquetaDia(fCambio(n)).toLowerCase(); }
+  }
   lista = lista.slice(0, 400);
   let html = `<div class="cuenta">${lista.length} ${lista.length === 1 ? "nota" : "notas"}${bz && !q.length ? ` · ${bz.d.toLowerCase()}` : ""}</div>${bz?.k === "entrada" && organizar() && lista.length && !q.length ? `<button class="aclarar" data-vaciar>${ic("bandeja")}<span><b>Vaciar la entrada</b><small>Decide qué es cada una, de una en una</small></span><span class="ir">Empezar</span></button>` : ""}`, grupo = null, abierto = false;
   for (const n of lista){
@@ -5525,6 +6893,105 @@ function pintarNotas(){
   cargarMinis($("#listaNotas"));
 }
 $("#listaNotas").addEventListener("click", e => { const b = e.target.closest("[data-buzon]"); if (b) abrirBuzon(b.dataset.buzon); });
+// Cuaderno: menús fijos «Vistas», «Libretas» y «Más» con desplegable, en la portada, en cada vista y en cada libreta.
+// El botón de lo que tienes abierto se resalta y dice su nombre.
+function menuCuaderno(){
+  const ns = deNotas(), entradaN = ns.filter(BUZONES.find(b => b.k === "entrada").f).length;
+  const bz = BUZONES.find(x => x.k === buzon), car = buzon?.startsWith("c:") ? libPorId(buzon.slice(2)) : null, otro = buzon && (buzon === "personas" || buzon.startsWith("e:") || buzon.startsWith("p:"));
+  const nomV = bz ? (bz.k === "completadas" ? "Hechas" : bz.t) : "Vistas";
+  const nomM = buzon?.startsWith("e:") ? "#" + buzon.slice(2) : buzon === "personas" || buzon?.startsWith("p:") ? "Personas" : "Más";
+  const mas = todasEtiquetas().length || personas().length;
+  return `<div class="menu-fijo cuad-menu" role="group" aria-label="Ir a">
+    <button type="button" class="mf-btn${bz ? " on" : ""}${entradaN && !bz ? " alerta" : ""}" data-cm="vistas" aria-haspopup="menu" aria-expanded="false">${ic(bz ? bz.ic : "bandeja")}<span>${esc(nomV)}</span>${!bz && entradaN ? `<b title="En la entrada">${entradaN}</b>` : ""}${ic("abajo")}</button>
+    <button type="button" class="mf-btn${car ? " on" : ""}" data-cm="libretas" aria-haspopup="menu" aria-expanded="false">${ic(car ? temaLibreta(car).icono || "libro" : "libro")}<span>${esc(car ? car.nombre : "Libretas")}</span>${car ? "" : `<b>${archivadores().length}</b>`}${ic("abajo")}</button>
+    ${mas || otro ? `<button type="button" class="mf-btn${otro ? " on" : ""}" data-cm="mas" aria-haspopup="menu" aria-expanded="false">${ic("tag")}<span>${esc(nomM)}</span>${ic("abajo")}</button>` : ""}
+    ${buzon ? `<button type="button" class="mf-btn quitar" data-cm="inicio" aria-label="Volver a la portada del Cuaderno" title="Portada del Cuaderno">${ic("x")}</button>` : ""}</div>`;
+}
+const GRUPOS_VISTAS = [["Para hacer", ["entrada", "porhacer", "esperando", "algundia", "importantes"]], ["Por tipo", ["ideas", "suenos", "compartidas"]], ["Terminadas", ["completadas", "archivo"]], ["", ["todas"]]];
+document.addEventListener("click", e => {
+  const b = e.target.closest("[data-cm]"); if (!b) return;
+  if (b.dataset.cm === "inicio"){ $("#q").value = ""; abrirBuzon(null); return; }
+  const ns = deNotas(), it = [];
+  if (b.dataset.cm === "vistas"){
+    const visibles = BUZONES.filter(x => !x.soloOrg || organizar() || ns.some(x.f));
+    for (const [g, ks] of GRUPOS_VISTAS){ const l = ks.map(k => visibles.find(x => x.k === k)).filter(Boolean); if (!l.length) continue; if (g) it.push({sep: g}); else it.push({sep: " "});
+      for (const x of l) it.push({k: x.k, t: x.k === "completadas" ? "Hechas" : x.t, icono: x.ic, n: x.k === "todas" ? ns.length : ns.filter(x.f).length || null, alerta: x.k === "entrada", on: buzon === x.k}); }
+    const resto = visibles.filter(x => !GRUPOS_VISTAS.some(([, ks]) => ks.includes(x.k)));
+    for (const x of resto) it.push({k: x.k, t: x.t, icono: x.ic, n: ns.filter(n => !enAlmacen(n) && !n.tarjeta && x.f(n)).length || null});
+    const mias = config.vistas || [];
+    it.push({sep: "Mis vistas"});
+    for (const v of mias) it.push({k: "v:" + v.id, t: v.nombre, icono: "estrella", n: notasDeVista(v).length || null, on: vistaAbierta === v.id});
+    it.push(mias.length ? {k: "+vistas", t: "Ordenar o borrar mis vistas", icono: "pluma"} : {k: "+ayudavista", t: "Elige filtros y pulsa «Guardar vista»", icono: "estrella"});
+  } else if (b.dataset.cm === "libretas"){
+    for (const {c, nivel} of arbolLibretas()) it.push({k: "c:" + c.id, t: (nivel > 1 ? "· ".repeat(nivel - 1) : "") + c.nombre, sub: nivel > 1, icono: nivel > 1 ? null : temaLibreta(c).icono || "libro", n: ns.filter(n => n.carpeta === c.id).length || null, on: buzon === "c:" + c.id});
+    it.push({sep: " "}, {k: "+nueva", t: "Nueva libreta", icono: "mas"});
+  } else {
+    const etqs = todasEtiquetas();
+    if (etqs.length){ it.push({sep: "Etiquetas"}); for (const [e2, c] of etqs.slice(0, 30)) it.push({k: "e:" + e2, t: "#" + e2, n: c, on: buzon === "e:" + e2}); }
+    it.push({sep: "Personas"}, {k: "personas", t: "Personas y asuntos", icono: "user", on: buzon === "personas"});
+  }
+  abrirDesplegable(b, it, x => { if (x.k === "+nueva") return $("#bNuevaLib")?.click(); if (x.k === "+vistas") return gestionarVistas(); if (x.k === "+ayudavista") return toast("Abre una vista o libreta, elige los filtros (Dónde, Cuándo, Ámbito…) y pulsa «Guardar vista»", "estrella", 6000);
+    if (x.k.startsWith("v:")) return abrirVistaPropia(x.k.slice(2)); $("#q").value = ""; abrirBuzon(x.k); });
+});
+
+// ---------- Mis vistas (las «perspectivas» de OmniFocus): una combinación de vista o libreta, búsqueda, filtros y orden, guardada con nombre
+let vistaAbierta = null;
+function estadoVista(){ return {buzon: buzon || "todas", q: $("#q").value.trim(), filtro: JSON.parse(JSON.stringify(filtro)), orden: ordenDe(libretaAbierta() ? "c:" + libretaAbierta() : buzon || "todas")}; }
+function nombreSugerido(){
+  const partes = []; const bz = BUZONES.find(x => x.k === buzon), lib = libretaAbierta() && libPorId(libretaAbierta());
+  if (lib) partes.push(lib.nombre); else if (bz && bz.k !== "todas") partes.push(bz.t);
+  for (const g of GRUPOS) if (g.k !== "estado" && filtroActivo(g)) partes.push(resumenGrupo(g));
+  if ($("#q").value.trim()) partes.push("«" + $("#q").value.trim() + "»");
+  return partes.join(" · ").slice(0, 50) || "Mi vista";
+}
+async function guardarVistaPropia(){
+  if (!esPlus() && (config.vistas || []).length >= 3) return abrirPlus("vistas");
+  const nombre = await pedirTexto({titulo: "Guardar esta vista", ayuda: "Le pones un nombre y aparecerá en el menú Vistas (y, en el ordenador, en la barra lateral). Un toque y verás justo esto.", valor: nombreSugerido(), marcador: "Por ejemplo: Llamadas de la semana", ok: "Guardar", icono: "estrella"});
+  if (!nombre?.trim()) return;
+  const v = {id: Date.now().toString(36), nombre: nombre.trim().slice(0, 50), ...estadoVista()};
+  config.vistas = [...(config.vistas || []), v]; guardarConfig(); vistaAbierta = v.id; pintarNav(); pintarNotas();
+  toast(`Vista «${v.nombre}» guardada en el menú Vistas`, "estrella", 4000);
+}
+function aplicarVista(v){
+  buzon = v.buzon === "todas" ? "todas" : v.buzon; lsSet("chispa.buzon", buzon); $("#q").value = v.q || "";
+  for (const g of GRUPOS) filtro[g.k] = Array.isArray(v.filtro?.[g.k]) ? [...v.filtro[g.k]] : (g.k === "estado" ? ["pend"] : []);
+  guardarFiltros();
+  const ctx = buzon?.startsWith("c:") ? buzon : buzon || "todas", m = lsGet("chispa.orden") || {}; m[ctx] = v.orden || "auto"; lsSet("chispa.orden", m);
+}
+function abrirVistaPropia(id){
+  const v = (config.vistas || []).find(x => x.id === id); if (!v) return;
+  if (vista !== "notas") ver("notas");
+  aplicarVista(v); vistaAbierta = v.id; busquedaGlobal = false; cerrarDesp(); pintarNotas(); scrollTo(0, 0); pintarNav();
+}
+// Cuántas notas salen en una vista (para el número del menú), sin tocar lo que estás viendo
+function notasDeVista(v){
+  const b = v.buzon || "todas", q = norm(v.q || "").split(/\s+/).filter(Boolean), bz = BUZONES.find(x => x.k === b);
+  const car = b.startsWith("c:") ? b.slice(2) : null, etq = b.startsWith("e:") ? b.slice(2) : null, usarEstado = q.length || b === "todas";
+  return deNotas().filter(n => {
+    if (car ? n.carpeta !== car : etq ? !etiquetasDe(n).some(e => norm(e) === norm(etq)) : bz && !bz.f(n)) return false;
+    if (!car && !q.length && (enAlmacen(n) || n.tarjeta)) return false;
+    for (const g of GRUPOS){ if (g.k === "estado" && !usarEstado) continue; const f = v.filtro?.[g.k] || []; if (f.length && !filtroIncluye(f, g.k, valorFiltro(n, g.k))) return false; }
+    if (q.length){ const h = norm([n.titulo, n.texto, n.transcripcion, n.para?.nombre, etiquetasDe(n).join(" ")].join(" ")); if (!q.every(x => h.includes(x))) return false; }
+    return true;
+  });
+}
+function gestionarVistas(){
+  const fondo = document.createElement("div"); fondo.className = "elegir-coche";
+  const pintar = () => { const l = config.vistas || [];
+    fondo.innerHTML = `<div class="ec-caja ayuda-pant" role="dialog" aria-label="Mis vistas"><div class="ap-cab"><span class="ap-ic">${ic("estrella")}</span><div><small>Cuaderno</small><h3>Mis vistas</h3></div><button class="opc" data-x type="button" aria-label="Cerrar">${ic("x")}</button></div>
+      ${l.length ? `<ul class="mv-l">${l.map((v, i) => `<li><span>${esc(v.nombre)}</span><button class="opc" data-mv="sube:${i}" ${i ? "" : "disabled"} aria-label="Subir">${ic("subir")}</button><button class="opc" data-mv="nombre:${i}" aria-label="Cambiar el nombre">${ic("pluma")}</button><button class="opc peligro" data-mv="borra:${i}" aria-label="Borrar">${ic("borrar")}</button></li>`).join("")}</ul>` : `<p class="ap-intro">No tienes vistas guardadas.</p>`}
+      <p class="ap-intro">Para crear otra: en el Cuaderno elige una vista o libreta y los filtros que quieras, y pulsa «Guardar vista».</p></div>`; };
+  pintar();
+  fondo.onclick = async e => {
+    if (e.target === fondo || e.target.closest("[data-x]")) return fondo.remove();
+    const b = e.target.closest("[data-mv]"); if (!b) return; const [acc, i] = b.dataset.mv.split(":"), l = [...(config.vistas || [])], v = l[+i];
+    if (acc === "sube" && +i > 0){ [l[+i - 1], l[+i]] = [l[+i], l[+i - 1]]; }
+    else if (acc === "nombre"){ const nn = await pedirTexto({titulo: "Cambiar el nombre", valor: v.nombre, ok: "Guardar", icono: "pluma"}); if (nn?.trim()) v.nombre = nn.trim().slice(0, 50); }
+    else if (acc === "borra"){ l.splice(+i, 1); toast(`Vista «${v.nombre}» borrada`, "borrar", 6000, () => { config.vistas = [...(config.vistas || [])]; config.vistas.splice(+i, 0, v); guardarConfig(); pintarNav(); }, "Deshacer"); }
+    config.vistas = l; guardarConfig(); pintarNav(); pintar();
+  };
+  document.body.appendChild(fondo);
+}
 // ---------- Ficha por cliente o contacto: todo lo hablado con esa persona
 function personas(){
   const m = new Map(), cont = config.contactos || {};
@@ -5541,7 +7008,7 @@ function tarjetaPersona(p){
 }
 function fechaRelativaCorta(iso){ const d = Math.round((new Date(isoDia(new Date())) - new Date(isoDia(new Date(iso)))) / 864e5); return d <= 0 ? "hoy" : d === 1 ? "ayer" : d < 7 ? `hace ${d} días` : d < 60 ? `hace ${Math.round(d / 7)} sem.` : `hace ${Math.round(d / 30)} meses`; }
 function cabFicha(titulo, icono){
-  $("#buzonCab").innerHTML = `<div class="bz-cab"><button class="ibtn" id="bzVolver" aria-label="Volver">${ic("atras")}</button><div class="bz-tit">${icono}<span>${esc(titulo)}</span></div></div>`;
+  $("#buzonCab").innerHTML = menuCuaderno() + `<div class="bz-cab"><button class="ibtn" id="bzVolver" aria-label="Volver">${ic("atras")}</button><div class="bz-tit">${icono}<span>${esc(titulo)}</span></div></div>`;
   $("#bzVolver").onclick = () => abrirBuzon(buzon?.startsWith("p:") && lsGet("chispa.desdePersonas") ? "personas" : null);
 }
 function pintarPersonas(){
@@ -5584,7 +7051,7 @@ async function fichaEnPdf(p){
   cab(); txt(p.nombre, {tam: 20, estilo: "bold"}); txt(`${p.cat ? CAT[p.cat] + "  ·  " : ""}${p.notas.length} notas  ·  informe del ${new Date().toLocaleDateString("es-ES")}`, {tam: 9.5, color: GRIS}); y += 4;
   const nota = n => { const pt = partesNota(n); y += 2; txt((n.hecha ? "[hecha] " : "") + (pt.titulo || pt.vacio || "Nota"), {estilo: "bold"});
     const meta = [fechaLarga(n.creada)]; if (n.fecha) meta.push("para el " + fechaLarga(n.fecha) + (n.hora ? " " + n.hora : "")); txt(meta.join("  ·  "), {tam: 9, color: GRIS});
-    if (pt.desc) txt(pt.desc, {tam: 10.5}); for (const it of partirLista(n.texto).items) txt((it.hecho ? "[x] " : "[ ] ") + it.texto, {tam: 10.5, sangria: 3}); };
+    if (pt.desc) txt(pt.desc, {tam: 10.5}); for (const it of partirLista(n.texto).items) txt((it.hecho ? "[x] " : "[ ] ") + it.texto, {tam: 10.5, sangria: it.sub ? 9 : 3}); };
   const pend = p.notas.filter(n => !n.hecha && !enArchivo(n)), resto = p.notas.filter(n => !pend.includes(n)).sort((a, b) => b.creada.localeCompare(a.creada));
   if (pend.length){ y += 4; txt("PENDIENTE", {tam: 10, estilo: "bold", color: GRIS}); pend.forEach(nota); }
   if (resto.length){ y += 6; txt("HISTORIAL", {tam: 10, estilo: "bold", color: GRIS}); resto.forEach(nota); }
@@ -5733,14 +7200,61 @@ function pintarEstad(){
 })();
 
 // Ajustes
+// ---------- menú desplegable sencillo (filtros de Hoy, apartados de Ajustes) ----------
+let desplAbierto = null;
+function cerrarDesplegable(){ if (!desplAbierto) return; desplAbierto.m.remove(); desplAbierto.boton.setAttribute("aria-expanded", "false"); document.removeEventListener("pointerdown", desplFuera, true); removeEventListener("scroll", cerrarDesplegable); desplAbierto = null; }
+function desplFuera(e){ if (desplAbierto && !desplAbierto.m.contains(e.target) && !desplAbierto.boton.contains(e.target)) cerrarDesplegable(); }
+function abrirDesplegable(boton, items, alElegir){
+  if (desplAbierto?.boton === boton){ cerrarDesplegable(); return; }
+  cerrarDesplegable();
+  const m = document.createElement("div"); m.className = "despl"; m.setAttribute("role", "menu");
+  m.innerHTML = items.map((it, i) => it.sep ? (it.sep.trim() ? `<div class="despl-tit">${esc(it.sep)}</div>` : i ? `<div class="despl-sep"></div>` : "")
+    : `<button type="button" role="menuitemradio" aria-checked="${!!it.on}" class="${it.on ? "on" : ""}${it.sub ? " sub" : ""}${it.alerta ? " alerta" : ""}" data-i="${i}">${it.icono ? ic(it.icono) : ""}<span>${esc(it.t)}</span>${it.n != null ? `<b>${it.n}</b>` : ""}${it.on ? ic("check") : ""}</button>`).join("");
+  document.body.appendChild(m);
+  const r = boton.getBoundingClientRect(), w = Math.min(300, innerWidth - 24);
+  m.style.width = w + "px"; m.style.left = Math.max(12, Math.min(r.left, innerWidth - w - 12)) + "px"; m.style.top = (r.bottom + 6) + "px";
+  m.style.maxHeight = Math.max(180, innerHeight - r.bottom - 120) + "px";
+  boton.setAttribute("aria-expanded", "true"); desplAbierto = {m, boton};
+  m.onclick = e => { const b = e.target.closest("[data-i]"); if (!b) return; const it = items[+b.dataset.i]; cerrarDesplegable(); alElegir(it); };
+  setTimeout(() => { document.addEventListener("pointerdown", desplFuera, true); addEventListener("scroll", cerrarDesplegable, {once: true, passive: true}); }, 0);
+}
+document.addEventListener("keydown", e => { if (e.key === "Escape") cerrarDesplegable(); });
+
+// Ajustes es largo: arriba, un menú fijo «Apartados» que lleva a cada uno
+const NOMBRE_CORTO_AJ = {"Tu cuenta": "Cuenta", "Cómo funciona Cuaderna": "Funcionamiento", "Pregunta de la mañana": "Pregunta", "Resumen diario por correo": "Resumen por correo", "Calendario de Outlook": "Calendario", "Tus datos": "Tus datos", "Ayuda y contacto": "Ayuda"};
+function montarIndiceAjustes(){
+  const v = $("#vAjustes"); if (!v) return; v.querySelector(".aj-menu")?.remove();
+  const hs = [...v.querySelectorAll("h2.aj-bloque, .grupo > h3, .grupo h3")].filter(h => !h.closest("details:not([open])") && h.offsetParent !== null);
+  if (hs.length < 3) return;
+  hs.forEach((h, i) => { if (!h.id) h.id = "aj-" + i; });
+  const nom = h => { const t = h.textContent.trim(); return NOMBRE_CORTO_AJ[t] || t; };
+  const bar = document.createElement("div"); bar.className = "menu-fijo aj-menu";
+  bar.innerHTML = `<button type="button" class="mf-btn" aria-haspopup="menu" aria-expanded="false">${ic("lista")}<span>Apartados</span><em>${esc(nom(hs[0]))}</em>${ic("abajo")}</button>`;
+  v.querySelector(".cab").after(bar);
+  const btn = bar.querySelector("button"), actual = () => { const lim = bar.getBoundingClientRect().bottom + 30; let a = hs[0]; for (const h of hs) if (h.getBoundingClientRect().top <= lim) a = h; return a; };
+  btn.onclick = () => { const a = actual();
+    abrirDesplegable(btn, hs.map(h => ({t: nom(h), sub: h.tagName !== "H2", on: h === a, h})), it => scrollTo({top: it.h.getBoundingClientRect().top + scrollY - bar.offsetHeight - 24, behavior: "smooth"})); };
+  // el botón dice en qué apartado estás
+  let t = 0; const alMover = () => { if (!bar.isConnected) return removeEventListener("scroll", alMover); cancelAnimationFrame(t); t = requestAnimationFrame(() => { bar.querySelector("em").textContent = nom(actual()); }); };
+  addEventListener("scroll", alMover, {passive: true});
+}
+// Botón «Subir» en cualquier pantalla larga
+(() => {
+  const b = document.createElement("button"); b.type = "button"; b.className = "btn-subir"; b.setAttribute("aria-label", "Subir al principio"); b.title = "Subir al principio";
+  b.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M5 12l7-7 7 7"/></svg>';
+  b.onclick = () => scrollTo({top: 0, behavior: "smooth"});
+  document.body.appendChild(b);
+  let t = 0; addEventListener("scroll", () => { cancelAnimationFrame(t); t = requestAnimationFrame(() => b.classList.toggle("on", scrollY > 700)); }, {passive: true});
+})();
 function pintarAjustes(){
   const c = config, cont = c.contactos || {};
   const plan = acceso?.admin || acceso?.plan === "plus" ? "plus" : acceso?.plan === "fundador" ? "fundador" : "basico";
-  const textoPlan = !plusExigido() ? ["Cuaderna Plus, gratis durante la prueba", "Ahora tienes todas las funciones. Las marcadas como Plus serán de pago más adelante."]
-    : plan === "plus" ? ["Cuaderna Plus", "Tienes todas las funciones, sin límite diario de IA ni de voz."]
+  const textoPlan = plan === "fundador" ? ["Fundador de Cuaderna", "Gracias por probarla desde el principio: tienes todas las funciones gratis de por vida, con un uso diario de IA y voz generoso."]
+    : !plusExigido() && plan !== "plus" ? ["Cuaderna Plus, gratis por ahora", "Tienes todas las funciones. Las marcadas como Plus serán de pago más adelante. La IA y la voz tienen un uso diario, que ves aquí abajo."]
+    : plan === "plus" ? ["Cuaderna Plus", "Tienes todas las funciones, sin límite diario de IA ni de voz." + (plusPagadoHasta() ? ` Pagado hasta el ${fechaPlus(plusPagadoHasta())}${acceso?.plusRenueva ? ", se renueva solo" : ""}.` : "")]
     : plan === "fundador" ? ["Fundador de Cuaderna", "Gracias por probarla desde el principio: tienes todas las funciones gratis de por vida, con un uso diario de IA y voz generoso."]
     : ["Cuaderna gratis", "Anotar, organizar, recordar e importar no tienen límite. Plus añade " + Object.values(FUNCIONES_PLUS).map(f => f[0].toLowerCase()).join(", ") + "."];
-  const u = acceso?.uso, conLimite = plusExigido() && plan !== "plus" && u;
+  const u = acceso?.uso, conLimite = (plusExigido() || acceso?.limitesActivos) && plan !== "plus" && u;
   const filaIA = !apiBase() || iaPropia() ? ""
     : iaServidor() ? `<div class="ajuste">${ic("spark")}<div class="lbl">IA y voz incluidas<small>${conLimite ? `Hoy llevas ${u.ia} de ${u.iaMax} usos de IA y ${u.vozMin} de ${u.vozMax} minutos de voz` : "Ordenan tus notas, leen fotos y pasan la voz a texto"}</small></div></div>`
     : `<div class="ajuste">${ic("spark")}<div class="lbl">IA y voz de Cuaderna<small>${!token ? "Conecta una cuenta de Microsoft o Google para usar la inteligencia artificial y la voz a texto" : acceso?.estado === "bloqueado" ? "No tienes acceso a la IA ni a la voz" : "Pedidas. En cuanto te autoricen, la IA ordenará tus notas y la voz se pasará a texto sola"}</small></div>${token && acceso?.estado !== "bloqueado" ? `<button class="btn sec" id="kAccesoOtra">Comprobar</button>` : ""}</div>`;
@@ -5758,11 +7272,17 @@ function pintarAjustes(){
     <div class="grupo"><h3>Al anotar</h3><div class="caja">
       <div class="ajuste">${ic("maletin")}<div class="lbl">Trabajo o personal<small>Dónde van las notas nuevas si no dices otra cosa</small></div><select id="kAmb"><option value="trabajo">Trabajo</option><option value="personal">Personal</option></select></div>
       <div class="ajuste">${ic("mic")}<div class="lbl">Pasar la voz a texto<small>El audio se guarda siempre</small></div><select id="kTrans"><option value="1">Sí</option><option value="0">No</option></select></div>
+      <div class="ajuste">${ic("coche")}<div class="lbl">Dictado guiado ${chipPlus("dictadoGuiado")}<small>Al pulsar el botón rojo, Cuaderna te pregunta en voz alta el asunto, los detalles y si hay tareas o fecha. Pensado para el coche: no hace falta tocar la pantalla</small></div><select id="kGuiado"><option value="0">No</option><option value="1">Sí</option></select><button class="btn sec" id="kGuiadoProbar">Escuchar</button></div>
       <div class="ajuste">${ic("spark")}<div class="lbl">Ordenar las notas solas<small>La IA pone título, resumen, tareas, para quién y fecha, y lee las fotos</small></div><select id="kIaAuto"><option value="1">Sí</option><option value="0">No</option></select></div>
       <div class="ajuste">${ic("user")}<div class="lbl">Sobre ti<small>Una frase para que la IA te entienda: a qué te dedicas, quién es quién en tus notas…</small></div><textarea id="kSobre" rows="2" placeholder="Ej.: Soy enfermera, tengo dos hijos y estoy reformando la casa">${esc(sobreMi())}</textarea></div>
       <div class="ajuste">${ic("tarea")}<div class="lbl">Ayúdame a organizarme<small>Cada tarea dice dónde se hace (llamadas, ordenador, fuera, casa) y puedes dejar cosas para «algún día» sin que estorben en Hoy</small></div><select id="kOrg"><option value="0">No</option><option value="1">Sí</option></select></div>
       <div class="ajuste">${ic("pin")}<div class="lbl">Guardar dónde anotas<small>La ubicación se guarda en la nota, en tu nube</small></div><select id="kUbi"><option value="0">No</option><option value="1">Sí</option></select></div>
       <div class="ajuste">${ic("movil")}<div class="lbl">Nombre de este dispositivo<small>Para saber desde dónde anotaste cada nota</small></div><input type="text" id="kTerm" value="${esc(disp.terminal)}" placeholder="Por ejemplo, ${esMovil() ? "Móvil profesional" : "PC oficina"}"></div>
+      <div class="ajuste">${ic("pin")}<div class="lbl">País<small>Para el prefijo de los teléfonos en WhatsApp y para que el dictado entienda mejor tu español</small></div><select id="kPais"><option value="">Automático (${PAISES[paisAuto()][0]})</option>${Object.entries(PAISES).sort((x, y) => x[1][0].localeCompare(y[1][0], "es")).map(([k, v]) => `<option value="${k}">${v[0]}</option>`).join("")}</select></div>
+    </div></div>
+    <div class="grupo"><h3>Avisos</h3><div class="caja">
+      <div class="ajuste">${ic("alarma")}<div class="lbl">Aviso habitual<small>Lo que se usa en las notas con hora. En cada nota puedes elegir otro junto a su fecha («Avísame») o quitarlo</small></div><select id="kAntes">${ANTELACIONES.map(([m, t]) => `<option value="${m}">${t}</option>`).join("")}</select></div>
+      <div class="ajuste">${ic("campana")}<div class="lbl">Sonido del aviso<small>${esApp() ? "Sonidos de barco, al estilo de Astillero. Pulsa «Escuchar» para oírlo" : "En la app de Android. Aquí puedes escucharlos"}</small></div><select id="kSonido">${SONIDOS.map(([k, t]) => `<option value="${k}">${t}</option>`).join("")}</select><button class="btn sec" id="kSonidoProbar">Escuchar</button></div>
     </div></div>
     <div class="grupo"><h3>Aspecto</h3><div class="caja">
       <div class="ajuste">${ic("sun")}<div class="lbl">Tema</div><select id="kTema"><option value="auto">Como el sistema</option><option value="claro">Claro</option><option value="oscuro">Oscuro</option></select></div>
@@ -5786,6 +7306,7 @@ function pintarAjustes(){
       <div class="ajuste">${ic("escoba")}<div class="lbl">Revisión de Cuaderna ${chipPlus("revision")}<small>Notas olvidadas, repetidas, vacías y lo que más ocupa. Tú decides qué archivar o borrar</small></div><button class="btn sec" id="bRevision">Revisar</button></div>
       <div class="ajuste">${ic("nota")}<div class="lbl">Importar de OneNote<small>Tus blocs de notas con texto, imágenes y adjuntos. No cambia nada en OneNote</small></div><button class="btn sec" id="bOneNote">Importar</button></div>
       <div class="ajuste">${ic("archivo")}<div class="lbl">Importar de Evernote<small>Un archivo .enex exportado desde Evernote, con fotos, archivos y etiquetas</small></div><button class="btn sec" id="bEnex">Importar</button><input type="file" id="inEnex" accept=".enex,application/xml,text/xml" multiple class="oculto"></div>
+      ${deNotas().some(n => n.tarjeta && !n._borrar) ? `<div class="ajuste">${ic("user")}<div class="lbl">Exportar tarjetas de visita ${chipPlus("exportarTarjetas")}<small>Todas tus tarjetas en Excel, o en CSV para importarlas en Google Contactos u Outlook. Para las de una libreta, desde su menú</small></div><button class="btn sec" id="bExpTarjetas">Exportar</button></div>` : ""}
       <div class="ajuste">${ic("subir")}<div class="lbl">Exportarlo todo<small>Un ZIP con tus notas en Markdown, que se abre con cualquier editor, y si quieres fotos y archivos</small></div><button class="btn sec" id="bExportar">Exportar</button></div>
       <div class="ajuste">${ic("grafico")}<div class="lbl">Estadísticas<small>Cuánto anotas, con quién y cuándo se te ocurren las cosas</small></div><button class="btn sec" data-ir="estad">Ver</button></div>
     </div></div>
@@ -5801,6 +7322,7 @@ function pintarAjustes(){
       ${modoLocal() ? "" : `<div class="ajuste">${ic("idea")}<div class="lbl">¿Qué mejorarías?<small>Cuéntalo y le llega directamente a quien hace Cuaderna</small></div><button class="btn sec" id="kSug">Escribir</button></div>`}
       <div class="ajuste">${ic("movil")}<div class="lbl">Versión ${VERSION}${esApp() && infoApp?.version ? ` · app Android ${esc(infoApp.version)}` : ""}<small>${esApp() ? "La app se actualiza desde Google Play; las mejoras de Cuaderna llegan solas al abrirla" : "Las mejoras llegan solas al abrir Cuaderna"}</small></div>${esApp() ? `<button class="btn sec" id="kActualizar">Google Play</button>` : ""}</div>
       <div class="ajuste">${ic("candado")}<div class="lbl">Privacidad<small>Qué datos usa Cuaderna y dónde se guardan</small></div><a class="btn sec" href="privacidad.html" target="_blank" rel="noopener">Leer</a></div>
+      <div class="ajuste">${ic("doc")}<div class="lbl">Condiciones de uso<small>Cuenta, versión gratuita y Plus, suscripciones</small></div><a class="btn sec" href="condiciones.html" target="_blank" rel="noopener">Leer</a></div>
     </div></div>
 
     <details class="aj-avanzado"><summary>Avanzado<small>Solo si usas tu propio servicio de inteligencia artificial o de voz en Azure. Normalmente no hace falta tocar nada.</small></summary>
@@ -5819,8 +7341,20 @@ function pintarAjustes(){
     <a class="autoria firma-enl" href="https://astillerosoftware.es/?utm_source=cuaderna" target="_blank" rel="noopener"><img class="marca" src="astillero.svg" alt="Astillero"><div>Cuaderna ${VERSION}${esApp() ? ` · app Android ${esc(infoApp?.version || "")}` : ""}<small>Una app de Astillero · astillerosoftware.es</small></div></a>`;
   pintarTelefono(); pintarCorreo(); pintarCorreoWeb(); pintarCalendario(); pintarSuenos(); pintarEspacio();
   $("#kResAct").value = c.resumenActivo === false ? "0" : "1"; $("#kIaAuto").value = c.ia?.auto === false || c.iaAuto === false ? "0" : "1";
+  $("#kPais").value = PAISES[config.pais] ? config.pais : "";
+  $("#kPais").onchange = () => { config.pais = $("#kPais").value || undefined; guardarConfig(); toast(`País: ${PAISES[paisUsuario()][0]}`, "pin"); };
+  $("#kAntes").value = String(config.avisoAntes || 0);
+  $("#kAntes").onchange = () => { config.avisoAntes = +$("#kAntes").value; guardarConfig(); programarAvisos(); toast(`Los avisos sonarán ${textoAntelacion(config.avisoAntes).toLowerCase()}`, "alarma"); };
+  $("#kSonido").value = config.sonidoAvisos || "";
+  $("#kSonido").onchange = async () => { config.sonidoAvisos = $("#kSonido").value; guardarConfig(); probarSonido(config.sonidoAvisos);
+    const caps = esApp() ? await nativo("ChispaNativo")?.ajustes?.().catch(() => null) : null;
+    if (esApp() && config.sonidoAvisos && !caps?.sonidosAvisos) toast("Para oír este sonido en los avisos, actualiza Cuaderna desde Google Play", "alerta", 5000); else programarAvisos(); };
+  $("#kSonidoProbar").onclick = () => probarSonido($("#kSonido").value);
+  $("#kGuiado").value = config.dictadoGuiado ? "1" : "0";
+  $("#kGuiado").onchange = () => { if ($("#kGuiado").value === "1" && !esPlus()){ $("#kGuiado").value = "0"; return abrirPlus("dictadoGuiado"); } config.dictadoGuiado = $("#kGuiado").value === "1"; guardarConfig(); precargarGuia(); toast(config.dictadoGuiado ? "Dictado guiado activado: pulsa el botón rojo y contesta a las preguntas" : "Dictado guiado desactivado", "mic", 4000); };
+  $("#kGuiadoProbar").onclick = async () => { await despertarSonido(); for (const q of PREGUNTAS_GUIA){ await hablar(q.t); await new Promise(ok => setTimeout(ok, 500)); } };
   $("#kAmb").value = disp.ambito || "trabajo"; $("#kTrans").value = disp.trans === false ? "0" : "1"; $("#kUbi").value = disp.ubi ? "1" : "0"; $("#kTema").value = disp.tema || "auto"; $("#kAyudas").value = ayudasOn() ? "1" : "0"; $("#kOrg").value = organizar() ? "1" : "0";
-  $("#kOrg").onchange = e => { config.organizar = e.target.value === "1"; guardarConfig(); toast(config.organizar ? "Listo: en cada nota verás «Dónde» y «Algún día»" : "Desactivado: tus notas no cambian", "tarea", 4500); }; $("#kAyudas").onchange = e => { lsSet("chispa.ayudas", e.target.value === "1"); toast(e.target.value === "1" ? "Ayudas activadas" : "Ayudas desactivadas"); };
+  $("#kOrg").onchange = e => { config.organizar = e.target.value === "1"; guardarConfig(); pasarFueraAlMovil(); toast(config.organizar ? "Listo: en cada nota verás «Dónde» y «Algún día»" : "Desactivado: tus notas no cambian", "tarea", 4500); }; $("#kAyudas").onchange = e => { lsSet("chispa.ayudas", e.target.value === "1"); toast(e.target.value === "1" ? "Ayudas activadas" : "Ayudas desactivadas"); };
   document.querySelectorAll("[data-ir]").forEach(b => b.onclick = () => ver(b.dataset.ir));
   const lineas = id => [...new Set($(id).value.split("\n").map(s => s.trim()).filter(Boolean))];
   const guardarAjustes = () => {
@@ -5851,6 +7385,7 @@ function pintarAjustes(){
   };
   if ($("#kSug")) $("#kSug").onclick = abrirSugerencia;
   $("#bRevision").onclick = () => conPlus("revision", abrirRevision);
+  if ($("#bExpTarjetas")) $("#bExpTarjetas").onclick = () => conPlus("exportarTarjetas", () => abrirExportarTarjetas(null));
   $("#bExportar").onclick = exportarTodo; $("#bEnex").onclick = () => $("#inEnex").click(); $("#bOneNote").onclick = abrirOneNote;
   $("#inEnex").onchange = async () => { const fs = [...$("#inEnex").files]; $("#inEnex").value = ""; for (const f of fs) await importarEnex(f); }; 
   if ($("#kConectar")) $("#kConectar").onclick = conectarCuenta;
@@ -5880,6 +7415,7 @@ function pintarAjustes(){
     } catch(e){ $("#qr").innerHTML = `<div class="cuenta" style="word-break:break-all;margin-bottom:12px">${esc(url)}</div>`; }
   };
 }
+{ const base = pintarAjustes; pintarAjustes = function(){ const r = base.apply(this, arguments); try { montarIndiceAjustes(); } catch(e){} return r; }; }
 
 
 // ---------- espacio en la nube: Microsoft y Google dicen cuánto queda ----------
@@ -5972,14 +7508,16 @@ function abrirRevision(){
   lsSet("chispa.revUlt", Date.now());
   const fondo = document.createElement("div"); fondo.className = "elegir-coche";
   const pintar = () => {
-    const gs = gruposRevision(), pares = libretasParecidas(), total = gs.reduce((t, g) => t + g.l.length, 0) + pares.length; fondo._pares = pares;
+    const gs = gruposRevision(), pares = libretasParecidas(), rel = parejasRelacionadas().slice(0, 15), total = gs.reduce((t, g) => t + g.l.length, 0) + pares.length + rel.length; fondo._pares = pares; fondo._rel = rel;
     const ruta = c => rutaLib(c).map(r => r.nombre).join(" › ");
     const fila = (n, g) => { const p = partesNota(n); return `<label><input type="checkbox" data-rv="${esc(n.id)}"${g.marcar ? " checked" : ""}><span><b>${esc(p.titulo || "(sin título)")}</b><small>${new Date(n.creada).toLocaleDateString("es-ES", {day: "numeric", month: "short", year: "numeric"})}${g.peso ? ` · ≈ ${fmtB(pesoNota(n))}` : ""}${enArchivo(n) ? " · archivada" : ""}</small></span></label>`; };
     fondo.innerHTML = `<div class="ec-caja rv-caja" role="dialog" aria-label="Revisión de Cuaderna"><h3>${ic("escoba")} Revisión de Cuaderna</h3>
       <p>${total ? "Esto es lo que podrías limpiar. Marca lo que quieras y elige qué hacer: nada se borra sin que lo digas, y lo borrado se puede deshacer." : "¡Todo en orden! No hay notas vacías, repetidas ni olvidadas, ni libretas duplicadas."}</p>
       ${pares.length ? `<details class="rv-grupo" open><summary>Libretas que parecen la misma <small>Mismo nombre o muy parecido</small><span class="c">${pares.length}</span></summary>
         <div class="rv-lista">${pares.map((x, i) => `<div class="rv-par"><span><b>«${esc(x.a.nombre)}» y «${esc(x.b.nombre)}»</b><small>${esc(ruta(x.a))} · ${esc(ruta(x.b))}</small></span><button class="btn sec" data-fus="${i}">Fusionar</button><button class="btn sec" data-dist="${i}">Son distintas</button></div>`).join("")}</div></details>` : ""}
-      ${gs.filter(g => g.l.length).map((g, i) => `<details class="rv-grupo"${i ? "" : " open"}><summary>${esc(g.t)} <small>${esc(g.d)}</small><span class="c">${g.l.length}</span></summary>
+      ${rel.length ? `<details class="rv-grupo"${pares.length ? "" : " open"}><summary>Notas que podrían ir juntas <small>Hablan de lo mismo</small><span class="c">${rel.length}</span></summary>
+        <div class="rv-lista">${rel.map((x, i) => `<div class="rv-par"><span><b>«${esc(partesNota(x.a).titulo || "(sin título)")}» y «${esc(partesNota(x.b).titulo || "(sin título)")}»</b><small>En común: ${esc(x.comunes.join(", "))}</small></span><button class="btn sec" data-nfus="${i}">Fusionar</button><button class="btn sec" data-nno="${i}">No van juntas</button></div>`).join("")}</div></details>` : ""}
+      ${gs.filter(g => g.l.length).map((g, i) => `<details class="rv-grupo"${i || pares.length || rel.length ? "" : " open"}><summary>${esc(g.t)} <small>${esc(g.d)}</small><span class="c">${g.l.length}</span></summary>
         <div class="rv-lista">${g.l.map(n => fila(n, g)).join("")}</div>
         <div class="rv-acc"><button class="btn sec" data-todas="${g.k}">Marcar todas</button><button class="btn sec" data-ninguna="${g.k}">Ninguna</button></div></details>`).join("")}
       <div class="on-pie">${total ? `<button class="btn sec" data-rvacc="conservar">Conservar</button><button class="btn sec" data-rvacc="archivar">Archivar</button><button class="btn" data-rvacc="borrar">Borrar</button>` : ""}<button class="btn sec" data-x>Cerrar</button></div></div>`;
@@ -5988,6 +7526,10 @@ function abrirRevision(){
   const cerrar = () => fondo.remove();
   fondo.onclick = async e => {
     if (e.target === fondo || e.target.closest("[data-x]")) return cerrar();
+    const nf = e.target.closest("[data-nfus],[data-nno]");
+    if (nf){ const x = fondo._rel[+(nf.dataset.nfus ?? nf.dataset.nno)]; if (!x) return;
+      if (nf.dataset.nno !== undefined){ marcarNoJuntas(x.a.id, x.b.id); toast("Entendido: no te las volveremos a proponer", "check"); return pintar(); }
+      const par = await confirmarFusion(x.a, x.b); if (par) await fusionarNotas(par[0], par[1]); return pintar(); }
     const fu = e.target.closest("[data-fus],[data-dist]");
     if (fu){ const x = fondo._pares[+(fu.dataset.fus ?? fu.dataset.dist)]; if (!x) return;
       if (fu.dataset.dist !== undefined){ marcarDistintas(x.a.id, x.b.id); toast("Entendido: no te lo volveremos a preguntar", "check"); return pintar(); }
@@ -6033,6 +7575,7 @@ function abrirVaciar(){
     fondo.innerHTML = `<div class="ec-caja vac-caja" role="dialog" aria-label="Vaciar la entrada">
       <div class="vac-prog"><span>${i + 1} de ${total}</span><i><b style="width:${Math.round(i / total * 100)}%"></b></i><button class="opc" data-x type="button" aria-label="Cerrar">${ic("x")}</button></div>
       <div class="vac-nota"><b>${esc(p.titulo || "(sin título)")}</b>${texto && texto !== p.titulo ? `<p>${esc(texto)}</p>` : ""}<small>Anotado el ${new Date(n.creada).toLocaleDateString("es-ES", {weekday: "long", day: "numeric", month: "long"})}</small></div>
+      <div class="vac-2min">${ic("rayo")}<span><b>¿Te lleva menos de dos minutos?</b> Hazlo ahora y quítatelo de encima.</span><button class="btn" data-va="hecha">${ic("check")}Hecho</button></div>
       <div class="vac-g vac-ya"><span>Decidir ya</span><div class="fila-b">
         <button class="opc" data-va="hecha">${ic("check")}Ya está</button><button class="opc" data-va="algun">${ic("nube")}Algún día</button>
         <button class="opc" data-va="archivar">${ic("archivo")}Archivar</button><button class="opc" data-va="borrar">${ic("borrar")}Borrar</button></div></div>
@@ -6080,6 +7623,113 @@ function abrirVaciar(){
     await guardarNotaLocal(n); hechas++; vibrar(15); siguiente();
   };
 }
+// ---------- Siguiente paso de cada libreta (con «Ayúdame a organizarme») ----------
+// Una libreta de tareas «viva» debería tener siempre algo concreto que hacer. Si no lo tiene, se pide.
+const pendienteDe = n => !n.hecha && !n._borrar && !enArchivo(n) && !enPausa(n) && !n.ancla && !n.tarjeta;
+function siguientePaso(c){
+  const l = deNotas().filter(n => n.carpeta === c.id && pendienteDe(n) && !esperaDe(n));
+  l.sort((a, b) => (a.fecha || "9999").localeCompare(b.fecha || "9999") || a.creada.localeCompare(b.creada));
+  return l[0] || null;
+}
+// libretas de tareas con movimiento en los últimos 60 días y sin nada pendiente
+function libretasSinPaso(){
+  const lim = new Date(Date.now() - 60 * 864e5).toISOString();
+  return arbolLibretas().map(x => x.c).filter(c => !esConsulta(c) && !siguientePaso(c)
+    && deNotas().some(n => n.carpeta === c.id && !n._borrar && (n.creada > lim || (n.hechaEn || "") > lim)));
+}
+async function anadirPaso(c, texto){
+  const n = notaBase(new Date()); n.carpeta = c.id; n.tipo = "tarea"; n.titulo = texto.slice(0, 140);
+  await guardarNotaLocal(n); refrescar(); vibrar(15);
+  return n;
+}
+function pintarSiguientePaso(c){
+  const caja = $("#bzPaso"); if (!caja) return;
+  if (!c || !organizar() || esConsulta(c)){ caja.innerHTML = ""; return; }
+  const n = siguientePaso(c);
+  caja.innerHTML = n ? `<button class="sig-paso" data-sigpaso="${esc(n.id)}">${ic("adelante")}<span><small>Siguiente paso</small><b>${esc(tituloPlano(n) || "(sin título)")}</b></span></button>`
+    : `<form class="sig-paso vacio" id="bzPasoF">${ic("adelante")}<span><small>¿Cuál es el siguiente paso?</small><input type="text" maxlength="140" placeholder="Algo concreto que puedas hacer, p. ej. «Llamar a Juan para…»" aria-label="Siguiente paso"></span><button class="btn" type="submit">Añadir</button></form>`;
+  const b = caja.querySelector("[data-sigpaso]"); if (b) b.onclick = () => { const x = notas.find(y => y.id === b.dataset.sigpaso); if (x) abrirEdicion(x); };
+  const f = $("#bzPasoF"); if (f) f.onsubmit = async e => { e.preventDefault(); const t = f.querySelector("input").value.trim(); if (!t) return; await anadirPaso(c, t); toast("Siguiente paso añadido", "check"); };
+}
+
+// ---------- Repaso de la semana (con «Ayúdame a organizarme») ----------
+// Al final de la semana (de viernes a domingo), Hoy lo propone si no se ha hecho desde el lunes.
+const lunesDe = d => { const x = new Date(d); x.setHours(0, 0, 0, 0); x.setDate(x.getDate() - ((x.getDay() + 6) % 7)); return isoDia(x); };
+function tocaRepaso(){
+  if (!organizar() || !deNotas().length) return false;
+  const d = new Date().getDay();
+  if (!(d === 5 || d === 6 || d === 0)) return false;
+  return (lsGet("chispa.repasoUlt") || "") < lunesDe(new Date());
+}
+function abrirRepaso(){
+  const fondo = document.createElement("div"); fondo.className = "elegir-coche";
+  const PASOS = ["entrada", "porDelante", "espera", "libretas", "algun", "fin"];
+  let i = 0;
+  const fila = (n, botones) => `<li class="rp-fila"><button class="rp-nota" data-rabrir="${esc(n.id)}"><b>${esc(tituloPlano(n) || "(sin título)")}</b>${n.fecha ? `<small>${esc(fechaCorta(n.fecha))}</small>` : ""}</button><span class="rp-acc">${botones}</span></li>`;
+  const bt = (acc, id, txt, icono) => `<button class="opc" data-racc="${acc}" data-rid="${esc(id)}" title="${esc(txt)}">${ic(icono)}${esc(txt)}</button>`;
+  const pintar = () => {
+    const paso = PASOS[i], hoy = hoyISO(), en7 = masDias(7);
+    let tit = "", txt = "", cuerpo = "";
+    if (paso === "entrada"){
+      const n = deNotas().filter(sinAclarar).length;
+      tit = "1. Vaciar la entrada"; txt = "Todo lo que anotaste durante la semana necesita su sitio: cuándo, dónde, en qué libreta o si ya está.";
+      cuerpo = n ? `<button class="aclarar" data-rvaciar>${ic("bandeja")}<span><b>${n} ${n === 1 ? "nota por aclarar" : "notas por aclarar"}</b><small>Las repasas de una en una</small></span><span class="ir">Vaciar</span></button>` : `<p class="rp-ok">${ic("check")} La entrada está a cero.</p>`;
+    } else if (paso === "porDelante"){
+      const l = deNotas().filter(n => pendienteDe(n) && n.fecha && n.fecha <= en7 && !notaConsulta(n)).sort((a, b) => a.fecha.localeCompare(b.fecha)).slice(0, 25);
+      tit = "2. Lo que tienes por delante"; txt = "Lo que venció y lo de los próximos 7 días. Márcalo si ya está o pásalo a la semana que viene.";
+      cuerpo = l.length ? `<ul class="rp-lista">${l.map(n => fila(n, (n.fecha < hoy ? `<em class="rp-venc">vencida</em>` : "") + bt("hecha", n.id, "Ya está", "check") + bt("semana", n.id, "+1 semana", "adelante"))).join("")}</ul>` : `<p class="rp-ok">${ic("check")} Nada vencido ni para esta semana.</p>`;
+    } else if (paso === "espera"){
+      const l = deNotas().filter(n => esperaDe(n) && pendienteDe(n)).sort((a, b) => String(esperaDe(a).desde).localeCompare(String(esperaDe(b).desde))).slice(0, 25);
+      tit = "3. A la espera de otros"; txt = "Lo que depende de otra persona. Si ya llegó, quítalo de la espera; si lleva días, ábrelo y reclámalo.";
+      cuerpo = l.length ? `<ul class="rp-lista">${l.map(n => { const d = diasDesde(esperaDe(n).desde); return fila(n, `<em class="${d >= ESPERA_AVISO ? "rp-venc" : ""}">${esc(esperaDe(n).quien || "")}${d ? ` · ${d} d` : ""}</em>` + (esperaDe(n).propia ? bt("llego", n.id, "Ya llegó", "check") : "")); }).join("")}</ul>` : `<p class="rp-ok">${ic("check")} No esperas nada de nadie.</p>`;
+    } else if (paso === "libretas"){
+      const l = libretasSinPaso();
+      tit = "4. El siguiente paso de cada libreta"; txt = "Estas libretas han tenido movimiento pero no tienen nada pendiente. ¿Qué es lo próximo que hay que hacer? Si ya está terminada, déjala en blanco.";
+      cuerpo = l.length ? `<ul class="rp-lista">${l.slice(0, 12).map(c => `<li class="rp-lib"><span class="rp-lib-n" style="--lib:${temaLibreta(c).color}">${ic(temaLibreta(c).icono || "libro")}${esc(c.nombre)}</span><form class="rp-paso" data-rlib="${esc(c.id)}"><input type="text" maxlength="140" placeholder="Siguiente paso…" aria-label="Siguiente paso de ${esc(c.nombre)}"><button class="btn sec" type="submit">Añadir</button></form></li>`).join("")}</ul>` : `<p class="rp-ok">${ic("check")} Todas tus libretas de tareas tienen algo pendiente.</p>`;
+    } else if (paso === "algun"){
+      const l = deNotas().filter(n => esAlgunDia(n) && !n.hecha && !n._borrar && !enArchivo(n)).sort((a, b) => a.creada.localeCompare(b.creada)).slice(0, 25);
+      tit = "5. Algún día"; txt = "Lo que apartaste para más adelante. ¿Ha llegado el momento de alguna? Actívala y volverá a tu entrada.";
+      cuerpo = l.length ? `<ul class="rp-lista">${l.map(n => fila(n, bt("activar", n.id, "Ahora sí", "rayo") + bt("borrar", n.id, "Ya no", "borrar"))).join("")}</ul>` : `<p class="rp-ok">${ic("check")} No tienes nada en Algún día.</p>`;
+    } else {
+      tit = "¡Repaso hecho!"; txt = "Tienes la semana en orden. Lo que anotes a partir de ahora irá a la entrada, y el viernes que viene lo repasamos otra vez.";
+    }
+    fondo.innerHTML = `<div class="ec-caja vac-caja rp-caja" role="dialog" aria-label="Repaso de la semana">
+      <div class="vac-prog"><span>${paso === "fin" ? "Repaso de la semana" : `Paso ${i + 1} de ${PASOS.length - 1}`}</span><i><b style="width:${Math.round(i / (PASOS.length - 1) * 100)}%"></b></i><button class="opc" data-x type="button" aria-label="Cerrar">${ic("x")}</button></div>
+      <h3>${esc(tit)}</h3><p class="rp-txt">${esc(txt)}</p>${cuerpo}
+      <div class="on-pie">${paso === "fin" ? `<button class="btn" data-rfin>Terminar</button>` : `${i ? `<button class="btn sec" data-ratras>Atrás</button>` : ""}<button class="btn" data-rsig>Siguiente</button>`}</div></div>`;
+  };
+  pintar(); document.body.appendChild(fondo); estadistica("repaso_ver");
+  const cerrar = () => { fondo.remove(); refrescar(); };
+  const nota = id => notas.find(x => x.id === id);
+  fondo.addEventListener("submit", async e => {
+    const f = e.target.closest("[data-rlib]"); if (!f) return; e.preventDefault();
+    const t = f.querySelector("input").value.trim(), c = archivadores().find(x => x.id === f.dataset.rlib); if (!t || !c) return;
+    await anadirPaso(c, t); toast(`Siguiente paso para ${c.nombre}`, "check"); pintar();
+  });
+  fondo.onclick = async e => {
+    if (e.target === fondo || e.target.closest("[data-x]")) return cerrar();
+    if (e.target.closest("[data-rsig]")){ i = Math.min(i + 1, PASOS.length - 1); if (PASOS[i] === "fin"){ lsSet("chispa.repasoUlt", hoyISO()); estadistica("repaso_hecho"); } return pintar(); }
+    if (e.target.closest("[data-ratras]")){ i = Math.max(0, i - 1); return pintar(); }
+    if (e.target.closest("[data-rfin]")) return cerrar();
+    if (e.target.closest("[data-rvaciar]")){
+      abrirVaciar();
+      // al cerrar «Vaciar», se vuelve al repaso con la cuenta al día
+      const obs = new MutationObserver(() => { if (!document.querySelector(".vac-caja:not(.rp-caja)")){ obs.disconnect(); pintar(); } });
+      obs.observe(document.body, {childList: true}); return;
+    }
+    const ab = e.target.closest("[data-rabrir]"); if (ab){ const n = nota(ab.dataset.rabrir); if (n){ cerrar(); abrirEdicion(n); } return; }
+    const a = e.target.closest("[data-racc]"); if (!a) return;
+    const n = nota(a.dataset.rid); if (!n) return;
+    const acc = a.dataset.racc;
+    if (acc === "borrar"){ await borrarNota(n); return pintar(); }
+    if (acc === "hecha"){ n.hecha = true; n.hechaEn = new Date().toISOString(); }
+    else if (acc === "semana"){ const d = new Date(`${(n.fecha && n.fecha > hoyISO() ? n.fecha : hoyISO())}T12:00:00`); d.setDate(d.getDate() + 7); n.fecha = isoDia(d); }
+    else if (acc === "llego") delete n.esperando;
+    else if (acc === "activar"){ n.algunDia = false; }
+    await guardarNotaLocal(n); vibrar(15); pintar();
+  };
+}
+
 // Cada pocos meses, si el cuaderno ha crecido, se propone una revisión (una vez, sin insistir)
 function proponerRevision(){
   if (deNotas().length < 150) return;
@@ -6157,6 +7807,142 @@ const AYUDAS_VISTA = {
   admin: ["Administración", "Quién usa Cuaderna, sugerencias y estadísticas de difusión."]
 };
 const ayudasOn = () => lsGet("chispa.ayudas") !== false;
+
+/* ================= Ayuda de cada pantalla =================
+   El botón «?» de cada cabecera (y del editor) abre la ayuda de lo que tienes delante,
+   adaptada a cómo usas Cuaderna (con o sin cuenta, en el móvil o en el ordenador, con «Ayúdame a organizarme»…). */
+// [icono, título, explicación]; las listas se filtran quitando los «null»
+function ayudaDe(ctx){
+  const org = organizar(), app = esApp(), movil = esMovil(), sinCuenta = !token;
+  const car = ctx.libreta, bz = ctx.buzon;
+  const A = {
+    anotar: {t: movil ? "Anotar" : "Nueva nota", ic: "pluma", intro: movil ? "Apunta aquí lo que tengas en la cabeza, sin pensar dónde va. Luego lo ordenas tú (o lo ordena la IA)." : "Apunta lo que tengas en la cabeza sin salir de lo que estabas viendo. Se abre con el botón «Nueva nota» o la tecla N; al guardar, vuelves donde estabas. Si la cierras (✕, Esc o tocando fuera), lo escrito te espera la próxima vez.",
+      items: [
+        ["mic", "Dictar", movil ? "Pulsa el botón rojo y habla. Se guarda el audio y se pasa a texto solo." : "Pulsa el micrófono rojo de abajo a la izquierda y habla. Se guarda el audio y se pasa a texto solo."],
+        ["teclado", "Escribir", movil ? "Toca el recuadro de arriba o el botón del teclado. El título es opcional." : "Escribe en el recuadro de arriba. El título es opcional. Ctrl+Intro guarda."],
+        ["pluma", "A mano", "Escribe o dibuja con el dedo en la zona de puntos."],
+        ["camara", "Foto", "Haz una foto o elige una de la galería. Si es una tarjeta de visita, Cuaderna lee sus datos."],
+        ["coche", "Dictado guiado (Plus)", "Si lo activas en Ajustes, al pulsar el botón rojo Cuaderna te pregunta en voz alta el asunto, los detalles y si hay tareas o fecha. Contesta y, tras unos segundos callado (3 en el asunto y las tareas, 4 en los detalles, para que puedas pensar), pasa sola a la siguiente; con el botón rojo pasas al momento. Al final guarda la nota con cada cosa en su sitio."],
+        ["ancla", "Ancla", "Para cuando no puedes anotar: guarda la hora (y una palabra, si quieres) y en Hoy te recuerda completarlo." + (movil ? "" : " En el ordenador está junto a Escanear, Página web y Plantilla.")],
+        ["doc", "Escanear, Página web y Plantilla", "Debajo de la zona de escribir: escanea documentos a PDF, guarda una página web o empieza desde una plantilla."],
+        ["check", "Guardar", "Pulsa ✓. Cuaderna detecta fechas («mañana a las 5»), personas y el tipo de nota, y te lo enseña antes de guardar."]],
+      trucos: [
+        "Arriba eliges si la nota es de Trabajo o Personal.",
+        app ? "Desde el widget o manteniendo pulsado el icono de Cuaderna puedes dictar sin abrir la app." : null,
+        sinCuenta ? "Estás usando Cuaderna sin cuenta: tus notas solo están en este dispositivo. Conecta tu cuenta en Ajustes para no perderlas." : null]},
+    hoy: {t: "Hoy", ic: "sun", intro: "Tu día de un vistazo: lo que toca hoy, lo vencido y lo que viene. Lo que tiene fecha aparece aquí el día que toca.",
+      items: [
+        ["lista", "Filtros", "Arriba, fijos al bajar, tienes tres menús: Cuándo (vencidas, hoy, semana), Pendiente (por recordar, a la espera, recién anotado) y Dónde. Abre uno y elige qué ver; la ✕ vuelve a verlo todo."],
+        ["check", "Marcar como hecho", "Toca el círculo de una nota. También puedes deslizarla a la derecha. Siempre puedes deshacer."],
+        ["ancla", "Por recordar", "Las anclas que guardaste. Escribe qué era y pulsa Listo."],
+        ["spark", "Recién anotado", "Todo lo que has apuntado en las últimas 24 horas, de día o de noche (lo de la noche lleva una luna), para que no se pierda. Está en el menú Pendiente › Recientes."],
+        org ? ["pin", "Dónde", "Filtra lo pendiente por sitio: llamadas, ordenador, fuera o casa. Así haces todas las llamadas de una vez."] : null,
+        org ? ["bandeja", "Por aclarar", "Lo anotado que aún no tiene sitio. «Vaciar» te lo enseña de una en una para decidir en un momento."] : null,
+        org ? ["alarma", "A la espera", "Lo que depende de otra persona. Si pasan 5 días sin novedad, Hoy te propone reclamarlo."] : null,
+        org ? ["lista", "Repaso de la semana", "De viernes a domingo, Hoy te propone diez minutos para dejarlo todo en orden."] : null],
+      trucos: [
+        org ? null : "¿Quieres más ayuda para organizarte? Activa «Ayúdame a organizarme» en Ajustes › Cómo funciona Cuaderna: verás dónde se hace cada tarea, podrás vaciar la entrada y hacer el repaso de la semana.",
+        "Toca una nota para abrirla. Las casillas de las listas se marcan dentro de la nota, para no marcarlas sin querer."]},
+    semana: {t: "Semana", ic: "cal", intro: "Tu semana de un vistazo: las notas con fecha repartidas por días, de lunes a domingo. Ideal para el repaso del viernes.",
+      items: [
+        ["cal", "Cambiar de semana", "Con las flechas de arriba vas a la anterior o a la siguiente; «Esta semana» te devuelve a la actual."],
+        ["lista", "Mover a otro día", "Arrastra una nota a otro día y se le cambia la fecha (con deshacer). Las atrasadas salen a la izquierda para que les busques sitio."],
+        ["mas", "Nota para un día", "Pulsa «+ Nota» debajo de un día para crear una nota con esa fecha."],
+        ["teclado", "Atajos", "Pulsa ? para ver los atajos de teclado: N nueva nota, / buscar, H hecha, flechas para pasar de nota."]],
+      trucos: ["Pulsa una nota para abrirla a la derecha; con ↓ y ↑ pasas a la siguiente sin cerrar nada."]},
+    tablero: {t: "Tablero", ic: "lista", intro: "Tus tareas en tres columnas: Por hacer, A la espera y Hecho. Ves de un vistazo qué tienes en marcha y qué depende de otros.",
+      items: [
+        ["lista", "Mover una tarea", "Arrástrala a otra columna. A «A la espera» te pregunta de quién depende; a «Hecho» la marca hecha. Siempre con deshacer."],
+        ["libro", "Filtrar", "Arriba eliges una libreta (con las que tiene dentro) o una persona para ver solo lo suyo."],
+        ["mas", "Nueva tarea", "El botón «+ Tarea» de Por hacer crea una tarea en la libreta y para la persona que tengas filtradas."],
+        ["tarea", "Qué sale en Por hacer", "Las tareas, los recordatorios, las notas con fecha y las listas pendientes. Las ideas y las libretas de consulta no salen."]],
+      trucos: ["Con Ctrl + clic eliges varias tarjetas y las mueves juntas.", "En «Hecho» salen las 40 últimas terminadas."]},
+    notas: {t: "Cuaderno", ic: "libro", intro: "Todo lo que has anotado: busca, entra en las vistas rápidas o en tus libretas.",
+      items: [
+        ["pin", "Proyecto en orden y modo foco", "En las opciones de una libreta: «Qué guardas en ella › Proyecto en orden» hace que en Hoy, Por hacer y el Tablero solo salga la siguiente tarea; y «Modo foco» deja ver solo esa libreta en toda la app hasta que pulses «Salir». En la nota, «Tiempo» estima cuánto te llevará: luego filtra por Tiempo para los ratos cortos."],
+        ["estrella", "Mis vistas", "Elige una vista o libreta y los filtros (Dónde, Cuándo, Ámbito…), pulsa «Guardar vista» y ponle nombre, por ejemplo «Llamadas de la semana». Aparece en el menú Vistas y, en el ordenador, en la barra lateral. Desde «Ordenar o borrar mis vistas» las cambias."],
+        ["lista", "Ordenar", "El menú «Orden» coloca la lista como quieras: más recientes, más antiguas, alfabético (agrupado por letras), por fecha o por últimos cambios. Se recuerda en cada vista y en cada libreta; las de tarjetas y otras de consulta van de la A a la Z."],
+        ["user", "Tarjetas de visita", "Las tarjetas y las notas de las libretas de consulta no tienen casilla de «hecha»: son para consultar. Desde la propia tarjeta puedes llamar, escribir un correo o un WhatsApp."],
+        ["buscar", "Buscar", "Busca en textos, títulos, fotos, PDF y #etiquetas. Dentro de una libreta busca solo ahí."],
+        ["bandeja", "Vistas, Libretas y Más", "Tres menús fijos arriba: Vistas (Entrada, Por hacer, Ideas, Hechas, Archivo…), Libretas (salta a cualquiera, también a las de dentro) y Más (etiquetas y personas)."],
+        ["carpeta", "Libretas", "Agrupa las notas por temas. Pueden ir unas dentro de otras (Plus) y cada una tiene su imagen y su color."],
+        ["tag", "Etiquetas y personas", "Escribe #algo en una nota para etiquetarla. En Personas tienes la ficha de cada contacto con todo su historial."],
+        ["archivo", "Deslizar", "Desliza una nota a la izquierda para archivarla (o sacarla del archivo)."],
+        org ? ["nube", "Algún día y A la espera", "Dos vistas más: lo apartado para más adelante y lo que depende de otros."] : null],
+      trucos: ["Lo completado pasa solo al Archivo a los " + DIAS_ARCHIVO + " días."]},
+    libreta: car && {t: car.nombre, ic: temaLibreta(car).icono || "libro", intro: `Estás dentro de la libreta «${car.nombre}».`,
+      items: [
+        ["mas", "Nueva nota en esta libreta", "La nota se guarda directamente aquí."],
+        ["carpeta", "Libretas dentro", "Crea libretas dentro de esta para ordenar por partes (Plus)."],
+        ["puntos", "Opciones de la libreta (···)", "Cambiar el nombre, la imagen o el color, moverla dentro de otra, decir si es de consulta o de tareas, o borrarla."],
+        ["buscar", "Buscar aquí", "El buscador busca solo en esta libreta y en las que tiene dentro."],
+        ["user", "Tarjetas de visita", "Si guarda tarjetas, desde ··· puedes pasarlas a tus contactos o exportarlas a Excel o CSV para Google Contactos y Outlook (Plus)."],
+        org && !esConsulta(car) ? ["adelante", "Siguiente paso", "Arriba ves lo próximo que hay que hacer. Si no hay nada pendiente, escríbelo ahí mismo."] : null],
+      trucos: [org ? (esConsulta(car) ? "Es una libreta de consulta (tarjetas, recetas, manuales…): no entra en Hoy, ni en Vaciar la entrada, ni en el repaso. Si no es así, cámbialo en ···." : "Es una libreta de tareas: lo que tenga pendiente sale en Hoy y en el repaso de la semana.") : null]},
+    editor: {t: "Editar una nota", ic: "nota", intro: "Aquí completas la nota: título, texto, lista de tareas, fecha, libreta y adjuntos.",
+      items: [
+        ["repetir", "Empieza y se repite", "«Empieza» esconde la tarea de Hoy, Por hacer y el Tablero hasta ese día (mientras, está en la vista Programadas). «Se repite» la pasa sola a la siguiente fecha al marcarla hecha, con sus casillas desmarcadas: cada día, de lunes a viernes, cada semana, cada dos semanas, cada mes o cada año."],
+        ["encabezado", "Título y descripción", "El título es lo que se ve en las listas. En la descripción puedes dar formato (Aa Formato): negritas, títulos, listas, enlaces y tablas."],
+        ["tarea", "Lista de tareas", "«Convertir en lista» pasa cada línea a una casilla. Con la flecha › un punto pasa a ser subtarea del de arriba. Arrastra el asa para cambiar el orden."],
+        ["cal", "Fecha y hora", "Pon un día y la nota aparecerá en Hoy; con hora, además, te avisa."],
+        org ? ["pin", "Dónde, Algún día y A la espera", "Dónde se hace la tarea, si la apartas para más adelante o si depende de otra persona."] : null,
+        ["carpeta", "Libreta y etiquetas", "Elige en qué libreta va. Las #etiquetas del texto se recogen solas."],
+        ["clip", "Adjuntos", "Fotos, dibujos y archivos de cualquier tipo. Toca una foto para recortarla, girarla o escribir encima."],
+        ["mic", "Más notas de voz", "En Adjuntos › Voz grabas algo más: se pasa a texto al final de la nota con la fecha y la hora, y el audio queda adjunto (Plus)."],
+        ["unir", "Notas relacionadas", "Si otras notas hablan de lo mismo, aparece «Hay notas relacionadas»: puedes fusionarlas en una sola y deshacerlo después (Plus)."],
+        ["compartir", "Compartir", "Envía la nota como PDF, por WhatsApp o pásala a otra persona para que te avise cuando la termine."],
+        ["estrella", "Importante y Hecha", "La estrella la lleva a Importantes. «Hecha» la da por terminada."]],
+      trucos: ["Al cerrar tocando fuera se guardan los cambios; la X pregunta antes de descartarlos.", "Cada nota guarda sus versiones anteriores: las puedes ver y recuperar."]},
+    ajustes: {t: "Ajustes", ic: "ajustes", intro: "Cómo funciona Cuaderna para ti. Todo se guarda solo.",
+      items: [
+        ["user", "Tu cuenta", "Con qué cuenta entras (Microsoft o Google), dónde están tus notas, tu plan y el espacio de tu nube."],
+        ["tarea", "Cómo funciona Cuaderna", "Ayúdame a organizarme, la IA que ordena las notas, la voz a texto, el modo noche, el resumen por correo y el calendario."],
+        app ? ["movil", "En el móvil", "Aviso al colgar una llamada, modo coche con el Bluetooth del coche y aviso al bajarte, y contactos de la agenda."] : null,
+        ["nube", "Tus datos", "Exportar una copia de todo, importar de OneNote o Evernote y la Revisión de Cuaderna para limpiar."],
+        ["ayuda", "Ayuda y contacto", "La ayuda completa, el recorrido guiado, sugerencias, condiciones de uso y privacidad."]],
+      trucos: ["El menú «Apartados», fijo arriba, te lleva a cada sección y dice en cuál estás; al bajar aparece el botón ↑ para volver al principio.", movil ? "¿No sabes qué hace un botón? Mantenlo pulsado y aparece una explicación." : "¿No sabes qué hace un botón? Pasa el ratón por encima y aparece una explicación."]},
+    estad: {t: "Estadísticas", ic: "grafico", intro: "Cómo anotas y cuánto completas. Solo las ves tú: se calculan en tu dispositivo.",
+      items: [
+        ["cal", "Periodo", "Elige arriba la semana, el mes o el año, y compáralo con el periodo anterior."],
+        ["grupo", "Para quién y con quién", "Las personas y asuntos que más aparecen en tus notas."],
+        ["sun", "Cuándo se te ocurren las cosas", "El mapa de horas te enseña tus mejores momentos."]], trucos: []},
+  };
+  if (ctx.v === "notas" && car) return A.libreta;
+  const base = A[ctx.v] || A.anotar;
+  if (ctx.v === "notas" && bz){
+    const b = BUZONES.find(x => x.k === bz);
+    if (b) return {...base, t: b.t, ic: b.ic, intro: b.d + ".", trucos: [
+      bz === "entrada" && org ? "Pulsa «Vaciar la entrada» para decidir de una en una qué es cada nota." : null,
+      bz === "algundia" ? "Para recuperar algo de aquí, ábrelo y ponle fecha, o actívalo en el repaso de la semana." : null,
+      bz === "esperando" ? "Cuando llegue lo que esperabas, abre la nota y quita «A la espera», o márcala como hecha." : null,
+      bz === "compartidas" ? "Ves si la otra persona ha abierto la nota, cuántos puntos lleva y cuándo la termina." : null,
+      ...base.trucos]};
+  }
+  return base;
+}
+function contextoAyuda(){
+  if ($("#hEditar").classList.contains("on")) return {v: "editor"};
+  const car = vista === "notas" && buzon?.startsWith("c:") ? archivadores().find(c => "c:" + c.id === buzon) : null;
+  return {v: vista, libreta: car, buzon: vista === "notas" && buzon && !car ? buzon : null};
+}
+function abrirAyudaPantalla(){
+  const a = ayudaDe(contextoAyuda()); estadistica("ayuda_pantalla");
+  const items = a.items.filter(Boolean), trucos = (a.trucos || []).filter(Boolean);
+  const fondo = document.createElement("div"); fondo.className = "elegir-coche";
+  fondo.innerHTML = `<div class="ec-caja ayuda-pant" role="dialog" aria-label="Ayuda: ${esc(a.t)}">
+    <div class="ap-cab"><span class="ap-ic">${ic(a.ic)}</span><div><small>Ayuda</small><h3>${esc(a.t)}</h3></div><button class="opc" data-x type="button" aria-label="Cerrar">${ic("x")}</button></div>
+    <p class="ap-intro">${esc(a.intro)}</p>
+    ${items.length ? `<ul class="ap-lista">${items.map(([i, t, d]) => `<li>${ic(i)}<span><b>${esc(t)}</b><small>${esc(d)}</small></span></li>`).join("")}</ul>` : ""}
+    ${trucos.length ? `<div class="ap-trucos">${trucos.map(t => `<p>${ic("idea")}<span>${esc(t)}</span></p>`).join("")}</div>` : ""}
+    <div class="on-pie"><button class="btn sec" data-aptodo>Toda la ayuda</button><button class="btn sec" data-apsug>Sugerir algo</button><button class="btn" data-x>Entendido</button></div></div>`;
+  document.body.appendChild(fondo);
+  fondo.onclick = e => {
+    if (e.target === fondo || e.target.closest("[data-x]")) return fondo.remove();
+    if (e.target.closest("[data-aptodo]")){ fondo.remove(); cerrarHojas(); ver("ayuda"); return; }
+    if (e.target.closest("[data-apsug]")){ fondo.remove(); abrirSugerencia(); }
+  };
+}
+document.addEventListener("click", e => { if (e.target.closest("[data-ayuda-pant]")){ e.preventDefault(); abrirAyudaPantalla(); } });
 const SEL_AYUDA = Object.keys(AYUDAS).join(",") + ",[data-buzon],#sideNav [data-v],#tabs [data-v],.sync,#app [title],#hEditar [title]";
 function textoAyuda(el){
   for (const k in AYUDAS) if (el.matches(k)) return AYUDAS[k];
@@ -6210,13 +7996,13 @@ function ocultarTip(){ clearTimeout(tipT); if (tipEl) tipEl.classList.remove("ve
 const RECORRIDO = [
   {v: "anotar", sel: "#campo", t: "Bienvenido a Cuaderna", d: "Aquí apuntas lo que tengas en la cabeza. Te enseñamos lo principal en un minuto."},
   {v: "anotar", sel: "#bMic", t: "Dicta en vez de escribir", d: "Pulsa el botón rojo y habla. Cuaderna pasa tu voz a texto y guarda también el audio."},
-  {v: "anotar", sel: "#bAncla", t: "El ancla", d: "Guarda la hora exacta de un momento, por ejemplo al colgar una llamada, y completas la nota cuando puedas."},
+  {v: "anotar", sel: "#bAncla, #crAncla", t: "El ancla", d: "Guarda la hora exacta de un momento, por ejemplo al colgar una llamada, y completas la nota cuando puedas."},
   {v: "anotar", sel: "#bFoto", t: "Fotos y documentos", d: "Añade fotos, escanea un papel o lee una tarjeta de visita para guardar el contacto."},
   {v: "anotar", sel: "#cAmbito", t: "Trabajo o personal", d: "Separa lo del trabajo de lo personal. Cada parte tiene su resumen y sus estadísticas."},
   {v: "anotar", sel: "#bGuardar", t: "Guardar", d: "Cuaderna detecta fechas, personas y tareas, y ordena la nota sola al guardarla."},
   {v: "hoy", sel: "#vHoy .cab", t: "Hoy", d: "Lo que toca hoy y esta semana. Si una nota tiene fecha, aparece aquí el día que corresponde y te avisa."},
   {v: "notas", sel: "#bzPreguntar", t: "Pregúntale a tus notas", d: "Haz preguntas normales, como «¿Qué hablé con el fontanero?», y te responde con lo que tienes apuntado."},
-  {v: "notas", sel: "#listaNotas .vistas", t: "Vistas rápidas", d: "Importantes, Por hacer, Ideas, Compartidas… Tus notas ya ordenadas sin hacer nada."},
+  {v: "notas", sel: "#listaNotas .cuad-menu", t: "Vistas y libretas", d: "En «Vistas» tienes tus notas ya ordenadas (Entrada, Por hacer, Ideas, Hechas…) y en «Libretas» saltas a cualquiera de ellas."},
   {v: "notas", sel: "#listaNotas .crear", t: "Crear de otras formas", d: "Escanea un documento, guarda una página web o empieza desde una plantilla."},
   {v: "notas", sel: "#bNuevaLib", t: "Libretas", d: "Agrupa notas por cliente, obra o tema. Al abrir una nota puedes pasarla por WhatsApp a la persona implicada."},
   {nav: "ajustes", t: "Ajustes y ayuda", d: "Aquí conectas tu cuenta, activas la inteligencia artificial y la voz, y puedes repetir este recorrido."},
@@ -6252,7 +8038,7 @@ function pasoRecorrido(){
 function colocarRecorrido(){
   if (!rc) return;
   const p = RECORRIDO[rc.i], foco = rc.velo.querySelector(".rc-foco"), t = rc.tarjeta;
-  let el = p.nav ? $(selectorNav(p.nav)) : p.sel ? $(p.sel) : null;
+  let el = p.nav ? $(selectorNav(p.nav)) : p.sel ? [...document.querySelectorAll(p.sel)].find(x => x.getClientRects().length) || null : null;
   if (el && !el.getClientRects().length) el = null;
   const tw = t.offsetWidth, th = t.offsetHeight, m = 12;
   if (!el){ foco.classList.add("centro"); t.style.left = (innerWidth - tw) / 2 + "px"; t.style.top = Math.max(m, (innerHeight - th) / 2) + "px"; return; }
@@ -6280,7 +8066,7 @@ function cerrarRecorrido(silencio, noMas){
   const antes = rc.vistaAntes; rc = null;
   if (silencio) return;
   if (noMas) lsSet("chispa.tour", "hecho"); else lsSet("chispa.tourVeces", (lsGet("chispa.tourVeces") || 0) + 1);
-  ver(antes === "ayuda" ? "ayuda" : esMovil() ? "anotar" : antes || "anotar");
+  ver(antes === "ayuda" ? "ayuda" : esMovil() ? "anotar" : antes && antes !== "anotar" ? antes : "hoy");
 }
 function recorridoAuto(){
   if (lsGet("chispa.tour") === "hecho" || (lsGet("chispa.tourVeces") || 0) >= 3 || rc) return;
@@ -6288,19 +8074,27 @@ function recorridoAuto(){
   recorrido(0);
 }
 // Lo nuevo de cada versión (Ayuda › Novedades; también rellena los correos a probadores)
-const NOVEDADES = `<b>0.54.1</b>: refuerzo de seguridad en toda la app: lo que llega de la nube, de importaciones o de otras personas se comprueba antes de mostrarlo, las librerías se sirven desde Cuaderna y al cerrar sesión se borra todo de este dispositivo.<br><b>0.54</b>: más seguridad. Las notas que pasas con enlace corto se cifran en tu móvil y el servidor ya no puede leerlas; la llave solo va en el enlace.<br><b>0.53.4</b>: si tienes la app de Android instalada desde un archivo de la web, Cuaderna te explica cómo pasarte a la versión de Google Play, que es la que se actualiza. No pierdes ninguna nota.<br><b>0.53.3</b>: guardar una página web, añadir un enlace, nombrar una plantilla o una libreta se hace en ventanas de Cuaderna, con botón para pegar el enlace, en lugar del cuadro gris del sistema.<br><b>0.53.2</b>: escanear un documento, guardar una página web o empezar desde una plantilla pasan a Anotar, debajo de la zona de escribir. El Cuaderno queda para consultar.<br><b>0.53.1</b>: las libretas de consulta (tarjetas, recetas, manuales, facturas…) no entran en «Ayúdame a organizarme». Cuaderna lo deduce por el nombre y lo que contienen, y puedes cambiarlo en cada libreta.<br><b>0.53</b>: con «Ayúdame a organizarme» activado, dos novedades. <b>Vaciar la entrada</b>: en Hoy verás cuántas notas tienes por aclarar y, de una en una, decides si ya está, para cuándo, dónde se hace, en qué libreta va o de quién depende. Y <b>A la espera</b>: marca lo que depende de otra persona (o deja que la IA lo note) y, si pasan 5 días sin novedad, Hoy te lo recuerda para reclamarlo.<br><b>0.52.1</b>: en el editor, «Dónde» y la fecha pasan arriba de los detalles, y «Para quién» queda recogido al final (Persona relacionada), porque para compartir ya está el botón de arriba.<br><b>0.52</b>: nuevo en Ajustes › Al anotar, <b>Ayúdame a organizarme</b> (apagado de serie; si no lo activas, nada cambia). Cada tarea puede decir <b>dónde</b> se hace (llamadas, ordenador, fuera o casa; la IA lo deduce al anotar) y en Hoy filtras por sitio para ver, por ejemplo, todas las llamadas pendientes de una vez. Y con <b>Algún día</b> apartas lo que no toca ahora: sale de Hoy y espera en Cuaderno › Algún día hasta que le pongas fecha.<br><b>0.51.2</b>: los avisos (guardado, novedades, deshacer…) salen en el centro de la pantalla, más grandes y claros, sin tapar ningún botón.<br><b>0.51.1</b>: en Hoy, «Capturado hoy» sube justo debajo de «Para hoy», y lo capturado hoy y las ideas de anoche también tienen su filtro arriba.<br><b>0.51</b>: el equipo de Cuaderna puede enviarte de vez en cuando una nota (novedades, agradecimientos, algo que probar): te llega como una nota más en Hoy, con un aviso para abrirla.<br><b>0.50.5</b>: en Hoy, «para hoy», «vencidas», «esta semana» y «por recordar» son filtros: tócalos para ver solo eso, y otra vez (o «Ver todo») para volver.<br><b>0.50.4</b>: las tipografías se cargan desde la propia Cuaderna (sin pedir nada a Google) y la página está mejor preparada para que la encuentren los buscadores.<br><b>0.50.3</b>: la administración de Cuaderna se hace ahora desde el portal interno de Astillero, así que la app queda más ligera para todos.<br><b>0.50.2</b>: todas las ventanas que suben desde abajo (compartir, libreta, ancla, sugerencias…) tienen un botón ✕ para cerrar, y la de compartir, además, «Cancelar».<br><b>0.50.1</b>: al enviar una nota por correo, el cuadro del mensaje es más grande, crece mientras escribes, admite saltos de línea y queda a la vista sobre el teclado.<br><b>0.50</b>: importar de OneNote y Evernote, ahora a prueba de cortes: primero cuenta lo que hay, importa por tandas mientras sigues usando Cuaderna, se puede pausar y, si se corta la conexión o cierras la app, sigue donde se quedó sin duplicar nada; al final te dice si ha entrado todo. En el ordenador, las libretas se pueden arrastrar unas dentro de otras. Y si mueves o creas una libreta donde ya hay otra igual o parecida («01 Badajoz» y «BADAJOZ»), te deja fusionarlas eligiendo el nombre final o decir que son distintas; la Revisión de Cuaderna también las detecta.<br><b>0.49</b>: al borrar una libreta puedes borrar también sus notas y las libretas que tiene dentro, con opción de deshacer (Plus). Y las libretas estrenan imagen: cada una lleva una ilustración y un color según su nombre (recetas, viajes, facturas, coche, clientes, una ciudad…), y si no, su inicial. Se puede cambiar en la libreta › Imagen.<br><b>0.47.1</b>: el escáner de tarjetas y documentos encuadra mucho mejor: encuentra los cuatro bordes aunque la tarjeta tenga franjas de color, esté girada, haya objetos alrededor o sea una hoja blanca sobre una mesa blanca, y afina cada esquina sobre el borde real.<br><b>0.47</b>: dos funciones Plus nuevas. <b>Convertir en guion</b>: una grabación larga (una clase, una reunión) se convierte en un documento ordenado con resumen, puntos clave y todo el contenido desarrollado. <b>Libreta a contactos</b>: lee todas las tarjetas de visita de una libreta, te avisa de los datos dudosos para corregirlos y las pasa a tus contactos de una vez.<br><b>0.46</b>: en el resumen diario por correo, cada nota lleva su enlace: tócala y se abre directamente en Cuaderna (en la app de Android, si la tienes).<br><b>0.45.2</b>: si al entrar con Google se deja sin marcar el permiso de Google Drive, Cuaderna lo explica y ofrece volver a entrar, en vez de dar un error.<br><b>0.45.1</b>: Estadísticas y Ayuda tienen un botón para volver a Ajustes (y el «atrás» del móvil también vuelve).<br><b>0.45</b>: la pregunta de la mañana ya no salta con cualquier alarma: solo con la primera que suena después de dormir (con el móvil en reposo), una vez cada 12 horas; las de pastillas o recordatorios no cuentan. También puedes fijar una hora. Necesita la nueva versión de la app de Google Play.<br><b>0.44.1</b>: la versión de la app pasa a Ajustes › Ayuda y contacto.<br><b>0.44</b>: Ajustes más claros, en cuatro bloques (tu cuenta, cómo funciona Cuaderna, tus datos y ayuda); lo técnico pasa a «Avanzado». Ves cuánto espacio te queda en tu OneDrive o Google Drive y te avisa antes de que se llene (si se llena, nada se pierde: las notas esperan en el dispositivo). Nueva <b>Revisión de Cuaderna</b> para limpiar notas vacías, repetidas, olvidadas y lo que más ocupa. Importar de OneNote y Evernote es gratis para todos. La app de Android se actualiza solo desde Google Play.<br><b>0.43</b>: llega Cuaderna Plus (en preparación): las funciones avanzadas llevan la etiqueta «Plus» y siguen gratis durante la prueba.<br><b>0.42</b>: libretas dentro de libretas, hasta 6 niveles, como en OneNote. Cada libreta puede tener notas y otras libretas dentro; al importar de OneNote se respetan sus grupos de secciones.<br><b>0.41.3</b>: las fotos de tarjetas de visita (por ejemplo, importadas de OneNote) se convierten en tarjetas con sus datos, una a una o toda una libreta de golpe.<br><b>0.41.2</b>: dentro de una libreta, etiqueta o vista, el buscador busca solo ahí (con un botón para buscar en todas).<br><b>0.41.1</b>: las tarjetas de visita se pueden guardar en tus contactos (Compartir › Guardar en contactos, archivo .vcf).<br><b>0.41</b>: importar de OneNote (Ajustes › Tus datos): eliges blocs y secciones y se traen las páginas con texto, imágenes y adjuntos, cada sección como una libreta.<br><b>0.40.2</b>: mejoras de seguridad: las notas que te pasan se comprueban antes de guardarlas y te pide confirmación; los adjuntos web se descargan en vez de abrirse.<br><b>0.40</b>: la barra de formato explica cada botón al pasar el ratón (o manteniendo pulsado en el móvil); nuevo botón de subtítulo; al insertar una tabla eliges cuántas columnas y filas; y la ventana de enlazar notas tiene botón para cerrar.<br><b>0.39.3</b>: si la usas sin cuenta, ahora es fácil pasar a tu cuenta: botón «Conectar cuenta» siempre a la vista y arriba del todo en Ajustes; y al entrar con Microsoft te deja elegir la cuenta.<br><b>0.39.2</b>: la administración se abre al momento con lo último que viste y se actualiza sola; el servidor se mantiene despierto de día para que todo responda antes.<br><b>0.39.1</b>: el icono de Admin ya no muestra el número de tareas de Hoy.<br><b>0.39</b>: las notas que pasas ya no se quedan en «pendiente»: Cuaderna te dice si la otra persona la ha abierto, cuántos puntos lleva y cuándo la termina, sin que tenga que avisarte.<br><b>0.38</b>: <b>ayudas en los botones</b> (pasa el ratón por encima o, en el móvil, mantén pulsado) y <b>recorrido guiado</b> para conocer Cuaderna en un minuto (Ayuda › Ver el recorrido).<br><b>0.37</b>: Cuaderna estrena casa: ahora vive en <b>cuaderna.astillerosoftware.es</b>. La dirección antigua te trae aquí sola.<br><b>0.36.4</b>: Cuaderna estrena firma: ahora es una app de <b>Astillero</b>.<br><b>0.36</b>: nueva pantalla de entrada; sección propia de <b>Administración</b> (solo para quien administra); al pasar una nota, mensaje más claro con vista previa grande, y si quien la recibe tiene la app de Android, se abre directamente en ella.<br><b>0.34</b>: Cuaderna se usa nada más entrar; solo la inteligencia artificial y la voz a texto incluidas esperan la autorización.<br><b>0.33</b>: entrar con <b>Google</b>: tus notas, fotos y audios en tu Google Drive (carpeta «Cuaderna»), con todo lo demás igual. El resumen por correo y el calendario de Outlook siguen siendo de Microsoft.<br><b>0.32</b>: gasta menos batería y datos: al guardar solo se sube lo que cambia, los cambios de otros dispositivos se miran cada 5 minutos (o al volver a la app), y en segundo plano Cuaderna no hace nada. En Android, el resumen diario ya no se conecta a OneDrive cada media hora.<br><b>0.31</b>: al pasar una nota o enviar un WhatsApp, según escribes un nombre o un número te sugiere personas (las que ya usaste, tus tarjetas de visita y la agenda del móvil). Tu nombre sale de tu cuenta de Microsoft, sin tener que escribirlo.<br><b>0.30.1</b>: al pasar una nota por WhatsApp, el mensaje lleva la nota completa y el enlace va al final, solo para marcarla como hecha; con el servidor activo, el enlace es corto.<br><b>0.30</b>: «Pasar a otra persona» también por WhatsApp, sin permisos de correo: le llega un enlace para ver la nota sin instalar nada, marcarla como hecha y avisarte, con una invitación a probar Cuaderna. Nueva vista <b>Compartidas</b> en el Cuaderno (lo que pasas y lo que te pasan, con su estado). Estadísticas anónimas de difusión para el administrador.<br><b>0.29.2</b>: las versiones nuevas llegan nada más publicarse, sin esperar a que caduque la copia guardada.<br><b>0.29.1</b>: ventana de WhatsApp más clara (botón de cerrar, número a lo ancho, «Enviar a…» por persona e interruptor para el PDF); el botón «atrás» cierra la ventana que está encima del editor sin cerrar la nota.<br><b>0.29</b>: «Enviar por WhatsApp» (en Compartir y junto a «Para quién»): abre WhatsApp directamente en el chat de cada implicado en la nota, con el mensaje ya escrito o con el PDF (app de Android). Toma el móvil de las tarjetas de visita o de la agenda y lo recuerda.<br><b>0.28</b>: se puede usar Cuaderna sin cuenta («Probar sin cuenta» en la entrada). Las notas quedan solo en el dispositivo, con aviso y recordatorio semanal de exportar una copia; al conectar después la cuenta de Microsoft, todo se sube a OneDrive sin perder nada.<br><b>0.27.3</b>: «Convertir en lista» pasa cada línea que ya hayas escrito en la descripción a un punto de la lista.<br><b>0.27.2</b>: al escribir [] o [ ] al principio de una línea de la descripción, se convierte al momento en una casilla de lista.<br><b>0.27.1</b>: el menú de la cámara ya no se descoloca; con el móvil en horizontal la app mantiene el diseño de móvil.<br><b>0.27</b>: Notas y Biblioteca se unen en la pestaña <b>Cuaderno</b>: buscador único, vistas rápidas, crear (escáner, web, plantillas), libretas por pilas, etiquetas y personas. Exportar e importar pasan a Más › Ajustes › Tus datos.<br><b>0.26.2</b>: en la barra de formato, deshacer y rehacer, quitar el formato y volver al texto original.<br><b>0.26.1</b>: pantalla de versiones rediseñada: a pantalla completa, con fecha, título y resumen de cada versión, y fácil de cerrar (X o «atrás»).<br><b>0.26</b>: enlaces entre notas (y «Mencionada en»); historial de versiones de cada nota, para ver y recuperar las anteriores; exportarlo todo en un ZIP (Markdown y adjuntos); importar desde Evernote (.enex) con fotos, archivos y etiquetas.<br><b>0.25</b>: escáner de documentos de varias páginas que crea un PDF (con su texto leído por la IA para buscarlo); guardar páginas web (también compartiendo un enlace desde el navegador); plantillas (reunión, viaje, compra, receta, coche, proyecto, diario) y las tuyas propias; las libretas y etiquetas se abren dentro de Biblioteca.<br><b>0.24</b>: nueva pestaña <b>Biblioteca</b>: libretas agrupadas en pilas, etiquetas (#algo), descripción con formato (negritas, títulos, listas, enlaces y tablas), archivos adjuntos de cualquier tipo y búsqueda dentro de PDF, fotos y etiquetas. Los «archivadores» pasan a llamarse libretas.<br><b>0.23.4</b>: al anotar, el botón para descartar es ahora «Borrar», en rojo, y solo aparece cuando hay algo escrito.<br><b>0.23.3</b>: la fecha de una nota se ve escrita y tiene un botón claro para quitarla o anular la cita del calendario (con deshacer).<br><b>0.23.2</b>: avisos rediseñados, ahora abajo; campo de «Pregúntale a tus notas» más limpio.<br><b>0.23.1</b>: «Pregúntale a tus notas» con botón Cerrar; el botón «atrás» del móvil cierra la ventana abierta en vez de salir.<br><b>0.23</b>: «Sobre ti» en Ajustes para que la IA te entienda; «Para quién» con Personas y Asuntos; botón de sugerencias; preparada para el acceso autorizado con IA y voz incluidas.<br><b>0.22.2</b>: «Pasar a otra persona» para compartir notas con familia, amigos o colegas.<br><b>0.22.1</b>: firma del autor en la entrada, en Ajustes y en Ayuda.<br><b>0.22</b>: nuevo nombre e imagen: ahora es <b>Cuaderna</b>. Tus notas y ajustes siguen igual. Nuevo «Pasar a otra persona» (en Compartir): le llega por correo con el motivo, la añade a su Cuaderna con un toque y, cuando la termina, te avisa y tu nota se marca como hecha.<br><b>0.20</b>: agenda del móvil: botón «Agenda» en «Para quién» y sugerencias de tus contactos al escribir (app de Android). Los contactos no se copian a OneDrive.<br><b>0.19.1</b>: girar y recortar fotos: botón de recorte en cada foto de una nota, o toca la miniatura al anotar.<br><b>0.19</b>: cámara propia de Cuaderna (siempre la trasera, con linterna y marco para tarjetas); «Añadir foto» en el editor permite hacer foto o elegir de la galería. Tarjetas con fijo y móvil por separado y lupa al ajustar las esquinas.<br><b>0.18</b>: tarjetas de visita (botón de la cámara › Tarjeta de visita): se encuadran y enderezan solas, reverso opcional, datos leídos con IA y guardadas como «Empresa@Persona». Buzón Sueños y pregunta de la mañana tras el despertador (app de Android).<br><b>0.16</b>: las notas con fecha y hora pueden ir a tu calendario de Outlook; «Compartir» permite enviar la nota por correo a un compañero con el PDF adjunto; Cuaderna se puede instalar en iPhone desde Safari.<br><b>0.15</b>: inteligencia artificial con tu Azure OpenAI: ordena cada nota sola (título, resumen, tareas, para quién y fecha), lee el texto de las fotos y las tarjetas de visita, y «Pregúntale a tus notas».<br><b>0.14</b>: ficha de cada cliente o contacto con todo su historial, lo pendiente, las llamadas anotadas, nueva nota o dictado para esa persona e informe PDF de seguimiento. Toca un nombre en cualquier nota para abrir su ficha. Resumen por correo también desde el PC.<br><b>0.13</b>: Notas organizadas en buzones (Importantes, Entrada, Por hacer, Ideas, Completadas, Archivo y Todas) y libretas propias. Lo completado pasa solo al Archivo a los 7 días. Deslizar a la izquierda archiva.<br><b>0.12</b>: lienzo a pantalla completa: zoom y desplazamiento con dos dedos o la rueda del ratón, imágenes con recorte (cámara, galería o pegar), pincel, rotulador, goma, flechas, rectángulos, círculos y texto. «Anotar» sobre cualquier foto de una nota y «Dibujo» nuevo desde el editor; se puede seguir editando después.<br><b>0.11</b>: lo que escribes se guarda solo: si la app se cierra, al volver lo recuperas. Al cerrar el editor tocando fuera se guardan los cambios; la X pregunta antes de descartarlos. Los títulos largos bajan de línea.<br><b>0.10</b>: botón «Compartir» en cada nota: la envía como PDF, con su texto, lista, fotos y dibujo. Filtros de Notas en desplegables con varias opciones.<br><b>0.9</b>: escritura a mano con deshacer y rehacer, goma, grosores y colores; «Para quién» con sugerencias bajo el campo; resumen diario por correo, aviso al colgar y modo coche en la app Android.<br><b>0.6</b>: preparada para la app Android (widget, avisos aunque esté cerrada y «Compartir con Cuaderna»).<br><b>0.5</b>: título propio en cada nota, separado de la descripción; los listados muestran el título destacado y la descripción debajo.<br><b>0.4.9</b>: ordenar los puntos de una lista arrastrándolos.<br><b>0.4.8</b>: desde la primera línea con [ ] todo es lista; Intro continúa la lista; lo marcado pasa a «Hechos».<br><b>0.4.7</b>: listas con casillas.<br><b>0.4.6</b>: editor de notas reorganizado, con Guardar, Hecha y Borrar siempre visibles arriba.<br><b>0.4.5</b>: ya no aparece el aviso del nombre del dispositivo al abrir.<br><b>0.4.4</b>: campo de texto bien visible y botón de teclado; en el PC, la zona para escribir a mano se muestra con el botón del lápiz.<br><b>0.4.3</b>: estadísticas nuevas por periodo, con actividad en orden cronológico, mapa de horas y cumplimiento.<br><b>0.4.2</b>: deshacer, deslizar, ajustes que se guardan solos, hora en los recordatorios y transcripción con Azure Speech.<br><b>0.4</b>: diseño nuevo, botón de voz con nivel en vivo, etiquetas automáticas al escribir, hoja de edición con reproductor y galería, filtros y notas agrupadas por día.<br>
+const NOVEDADES = `<b>0.71</b>: mejoras del <b>escáner de documentos</b>. Ahora eliges guardar como <b>PDF o como fotos</b>, y con «Pasar el texto a la nota» la IA lee las páginas y escribe su texto en la nota. Si estás escaneando la página siguiente, la ✕ vuelve a las páginas ya hechas en vez de descartarlo todo. Y las imágenes abiertas tienen botón <b>Cerrar</b> (también con Esc o «atrás»), sin salir de Cuaderna.<br><b>0.70.1</b>: si una tarea es para otra persona, la nota te sugiere <b>pasársela</b> por WhatsApp: la ve sin instalar nada y te avisa cuando la termine. Y si usas Cuaderna sin cuenta, Hoy te recuerda conectarla para no perder tus notas.<br><b>0.70</b>: Cuaderna se prepara para <b>Latinoamérica</b>. El dictado entiende mejor el español de cada país y los teléfonos sin prefijo se abren en WhatsApp con el de tu país. Lo deduce del móvil y, si no acierta, lo eliges en Ajustes › País. En España todo sigue igual.<br><b>0.69.3</b>: ¡Felices fiestas! ✨ Hasta Reyes, Hoy te felicita las fiestas. Y si Cuaderna te está siendo útil, la app te propone (una sola vez y sin prisa) dejar tu opinión en Google Play. Si participaste en la prueba, el mismo aviso te lleva a salir de ella con un toque, porque Google no deja opinar en público a quien sigue apuntado.<br><b>0.69.2</b>: el <b>aviso se elige en cada nota</b>. Al ponerle fecha y hora, justo debajo sale «Avísame»: a la hora, 5 o 15 minutos, 1 hora, 1 día antes… o sin aviso. El que tienes en Ajustes › Avisos queda como el <b>habitual</b> y sale marcado, así que solo lo tocas cuando una nota necesita otra cosa.<br><b>0.69.1</b>: más privacidad en Android: Cuaderna <b>ya no lee tu agenda</b> ni tu ubicación exacta. Para elegir a alguien o su teléfono usa el selector de contactos del propio teléfono (solo ve el contacto que eliges) y Cuaderna recuerda el número para la próxima vez; las sugerencias al escribir «Para quién» salen de las personas de tus notas. «Guardar dónde anotas» guarda ahora la zona aproximada.<br><b>0.69</b>: las libretas de <b>tarjetas de visita</b> son ahora un almacén: márcala en «Qué guardas en ella › Tarjetas de visita» (las que se llaman así ya lo están) y ella y todas las que tenga dentro dejan de salir en Hoy, Semana, el Tablero, las vistas y los filtros; las encuentras buscando o entrando en la libreta, y nunca se marcan como hechas. Y en <b>Ajustes › Avisos</b>, elige con cuánta antelación quieres los avisos (también en cada nota) y su <b>sonido</b>: campana de barco, silbato de contramaestre, sirena de niebla, sonar o boya.<br><b>0.68.1</b>: marcar una tarea como de <b>5 minutos</b> es gratis para todos, para que «Rápidas» funcione sin Plus. El resto de tiempos sigue en Plus.<br><b>0.68</b>: la <b>regla de los dos minutos</b> de GTD, sin jerga. Al vaciar la entrada, cada nota te pregunta «¿Te lleva menos de dos minutos?» con un botón «Hecho» para quitártela de encima al momento. Y en Hoy, las tareas de 5 minutos o menos salen en «Rápidas», para hacerlas en un hueco (menú Pendiente › Rápidas). Además, los proyectos en orden, el tiempo estimado y el modo foco pasan a ser de Plus; la fecha de inicio y las tareas que se repiten siguen gratis para todos.<br><b>0.67</b>: tres ideas más de OmniFocus. <b>Proyecto en orden</b>: en una libreta, «Qué guardas en ella» › «Proyecto en orden», y en Hoy, Por hacer y el Tablero solo sale la siguiente tarea; al terminarla, aparece la próxima. <b>Tiempo estimado</b>: ponle a una tarea 5, 15 o 30 minutos… y filtra por «Tiempo» en el Cuaderno para cuando tienes un rato corto (guárdalo como vista: «Ratos cortos»). Y <b>modo foco</b>: en las opciones de una libreta (o con Ctrl + K), «Modo foco», y Hoy, Semana, el Tablero y el Cuaderno solo enseñan esa libreta hasta que pulses «Salir».<br><b>0.66</b>: <b>Mis vistas</b>, como las perspectivas de OmniFocus. En el Cuaderno elige una vista o libreta y los filtros (hay dos nuevos: <b>Dónde</b> y <b>Cuándo</b>), pulsa «Guardar vista» y ponle nombre, por ejemplo «Llamadas de la semana». Aparece en el menú Vistas y, en el ordenador, en la barra lateral y en Ctrl + K. Un toque y ves justo eso.<br><b>0.65</b>: dos ideas de OmniFocus para el GTD. <b>Fecha de inicio</b>: en la nota, «Empieza» hace que una tarea no salga en Hoy, Por hacer ni el Tablero hasta ese día (mientras, está en la vista «Programadas»). Y <b>tareas que se repiten</b>: cada día, de lunes a viernes, cada semana, cada dos semanas, cada mes o cada año; al marcarla hecha pasa sola a la siguiente fecha, con sus casillas desmarcadas.<br><b>0.64.4</b>: el <b>modo noche</b> pasa a blanco y negro: fondo negro y letras gris claro que se leen bien sin deslumbrar, y las fotos en gris. Se acabó la pantalla tan oscura que costaba leer.<br><b>0.64.3</b>: <b>dictado guiado</b>: antes de la primera pregunta suena un pitido de aviso y una pausa corta, para que el altavoz o el Bluetooth del coche estén listos y se oiga bien «¿Asunto?».<br><b>0.64.2</b>: arreglos del <b>dictado guiado</b>. Ahora también arranca desde el widget y el atajo «Grabar voz». Las preguntas suenan por el altavoz o por el coche (el micrófono solo se abre mientras contestas) y, tras cada pregunta, un pitido te indica que ya puedes hablar. Detecta mejor cuándo has terminado aunque haya ruido de carretera, y «Siguiente» o el botón rojo responden al primer toque, también mientras suena la pregunta.<br><b>0.64.1</b>: <b>dictado guiado</b> más ágil: preguntas cortas («¿Asunto?», «¿Detalles?», «¿Tareas o fecha?») y más margen para pensar antes de pasar a la siguiente (3 segundos de silencio, 4 en los detalles). Con el botón rojo sigues pasando al momento.<br><b>0.64</b>: nuevo <b>dictado guiado</b> (Plus), pensado para el coche. Actívalo en Ajustes y, al pulsar el botón rojo, Cuaderna te pregunta en voz alta «¿Cuál es el asunto?», «Cuéntame los detalles» y «¿Hay alguna tarea o fecha?». Contestas, te callas un momento y pasa sola a la siguiente; al final guarda la nota con el título, el texto y las tareas cada uno en su sitio. Además, el dictado de siempre pone <b>títulos más claros</b> y ya <b>no convierte en tareas</b> lo que solo es información.<br><b>0.63</b>: las <b>tarjetas de visita</b> y las notas de las libretas de consulta ya no tienen casilla de «hecha», porque son para consultar: llevan su icono y, las tarjetas, botones para <b>llamar, escribir un correo o un WhatsApp</b> directamente. Y nuevo menú <b>Orden</b> en el Cuaderno: más recientes, más antiguas, alfabético (A → Z o Z → A, agrupado por letras), por fecha o por últimos cambios. Se recuerda en cada vista y en cada libreta; las de tarjetas van de la A a la Z.<br><b>0.62</b>: en el <b>ordenador</b>, deja el ratón un momento sobre una nota de cualquier lista (Hoy, Semana, Tablero o el Cuaderno) y verás una <b>vista previa</b>: su texto, la lista, las fotos, los adjuntos, la fecha y la libreta, sin abrirla. La página de Ayuda explica ahora todo lo del ordenador (Semana, Tablero, arrastrar, varias notas a la vez y atajos).<br><b>0.61</b>: más para el <b>ordenador</b>. <b>Archivos desde el escritorio</b>: arrastra fotos, PDF o documentos a una nota abierta o a la ventana Nueva nota y se adjuntan; si los sueltas sin ninguna nota abierta, se crea una nota con ellos. Y pega capturas de pantalla con Ctrl + V. Nueva pantalla <b>Tablero</b>: tus tareas en tres columnas (Por hacer, A la espera y Hecho) que mueves arrastrando, con filtro por libreta o persona.<br><b>0.60</b>: dos novedades más para el <b>ordenador</b>. <b>Varias notas a la vez</b>: con Ctrl + clic eliges notas sueltas y con Mayúsculas + clic un tramo seguido; abajo aparece una barra para marcarlas hechas, ponerles fecha, llevarlas a una libreta, archivarlas o borrarlas, todo con un solo «Deshacer». También puedes arrastrarlas juntas. Y <b>Ctrl + K</b>: escribe un par de letras y salta a cualquier libreta, persona, vista, etiqueta o nota, o a acciones como «Nueva nota» o «Ir a Semana».<br><b>0.59</b>: tres novedades para el <b>ordenador</b>. <b>Atajos de teclado</b>: N nueva nota, / buscar, H marcar hecha, ↓ y ↑ para pasar de una nota a otra, y ? para verlos todos. <b>Arrastrar y soltar</b>: coge una nota con el ratón y aparece una bandeja para soltarla en un día (Hoy, Mañana, el jueves…), en una libreta o en «Hecha»; también sobre las libretas del Cuaderno. Y nueva pantalla <b>Semana</b>: tus notas con fecha repartidas de lunes a domingo, con las atrasadas aparte; arrastra para cambiarlas de día. En el móvil todo sigue igual.<br><b>0.58</b>: <b>Cuaderna en el ordenador</b>, pensada para gestionar y consultar. Se abre en Hoy, y arriba a la izquierda tienes el botón <b>Nueva nota</b> (o la tecla N), que abre una ventana encima de lo que estés viendo: escribes, dictas con el micrófono o añades fotos, y al guardar vuelves donde estabas. El ancla queda junto a Escanear, Página web y Plantilla. En pantallas anchas, la nota abierta sale en un panel a la derecha y la lista sigue a la vista a la izquierda, como en el correo: pasa de una nota a otra sin cerrar nada (los cambios se guardan solos). En el móvil todo sigue igual.<br><b>0.57.4</b>: en <b>Hoy</b>, «Capturado hoy» e «Ideas de anoche» se unen en <b>Recién anotado</b> (menú Pendiente › Recientes): todo lo que has apuntado en las últimas 24 horas, también a medianoche, y lo de la noche lleva su luna. Al elegir un filtro, los otros menús se quedan en su icono para que se lea entero el que has elegido. Y pasada la medianoche, Cuaderna ya no te da los buenos días.<br><b>0.57.3</b>: los menús «Vistas», «Libretas» y «Más» están también dentro de cada vista, libreta, etiqueta y en Personas, para saltar de una a otra sin volver atrás; el botón de lo que tienes abierto se resalta con su nombre, y la ✕ te lleva a la portada del Cuaderno. Los filtros de cada vista (Ámbito, Tipo, Para quién) y los botones de las libretas ocupan mucho menos.<br><b>0.57.2</b>: el <b>Cuaderno</b> también tiene menús fijos: «Vistas» (Entrada, Por hacer, Ideas, Hechas, Archivo…, agrupadas), «Libretas» (salta a cualquiera, también a las que están dentro de otras) y «Más» (etiquetas y personas). Las vistas ya no ocupan media pantalla.<br><b>0.57.1</b>: menús más cómodos. En <b>Hoy</b>, los filtros son tres menús fijos (Cuándo, Pendiente y Dónde) que se despliegan al tocarlos y se quedan arriba al bajar. En <b>Ajustes</b>, un menú fijo «Apartados» te lleva a cada sección y te dice en cuál estás. Y lo que pasa por detrás de la barra de estado del móvil ya no se ve encima de la hora.<br><b>0.57</b>: <b>exporta tus tarjetas de visita</b> (Plus), todas desde Ajustes › Tus datos o las de una libreta desde su menú: en un Excel con la imagen de Cuaderna (con hojas ya preparadas para Google y Outlook) o en CSV para importarlas en Google Contactos u Outlook. <b>Hoy, más limpio</b>: los filtros van en una sola franja agrupada en Cuándo, Pendiente y Dónde, y «Vaciar» y el repaso ocupan una línea. <b>Ajustes</b> tiene accesos rápidos a cada apartado y, en las pantallas largas, un botón ↑ para subir.<br><b>0.56</b>: dos funciones Plus nuevas. <b>Más notas de voz en una nota</b>: en Adjuntos › Voz grabas lo que quieras añadir; se pasa a texto y se pone al final de la nota con la fecha y la hora, y el audio queda adjunto. <b>Fusionar notas relacionadas</b>: Cuaderna encuentra notas que hablan de lo mismo (lo verás en la nota abierta y en la Revisión de Cuaderna) y las junta en una sola, con su texto, listas y adjuntos. Se puede deshacer, y si dos notas no van juntas, no te las vuelve a proponer.<br><b>0.55.4</b>: las sugerencias ya no se quedan atascadas. Si no había conexión, se envían solas al volver (también las que estaban esperando). Si el servidor no las acepta o usas Cuaderna sin cuenta, se abre tu correo para mandarlas a hola@astillerosoftware.es.<br><b>0.55.3</b>: en la app de Android, los enlaces a Privacidad, Condiciones y otras páginas se abren en el navegador, así que siempre vuelves a Cuaderna con el botón Atrás. Y esas páginas tienen arriba un botón «Volver a Cuaderna».<br><b>0.55.2</b>: <b>ayuda en cada pantalla</b>. Arriba, junto a la nube, tienes el botón <b>?</b>: explica lo que estás viendo (Anotar, Hoy, el Cuaderno, cada vista, cada libreta, el editor de notas, Ajustes…) y se adapta a cómo usas Cuaderna. La página de Ayuda se ha puesto al día con lo mismo, pantalla a pantalla.<br><b>0.55.1</b>: <b>subtareas</b> en las listas. Pulsa la flecha › de un punto para colgarlo de la tarea de arriba (en el ordenador, también con la tecla Tab). Al marcar una tarea se marcan sus subtareas, y al terminar la última subtarea la tarea queda hecha sola. Si escribes la lista a mano, una línea con sangría («  [ ] …») es una subtarea.<br><b>0.55</b>: con «Ayúdame a organizarme», llega el <b>repaso de la semana</b>: de viernes a domingo, Hoy te propone diez minutos para vaciar la entrada, mirar lo que tienes por delante, lo que esperas de otros, el siguiente paso de cada libreta y lo apartado para algún día. Cada libreta de tareas muestra arriba su <b>siguiente paso</b> (o te pide uno si no lo tiene). En la app de Android, si usas el modo coche, al bajarte te recuerda lo que tienes pendiente «Fuera». Y Cuaderna Plus se prepara para poder contratarse desde Google Play.<br><b>0.54.5</b>: Cuaderna sale para todo el mundo. Quien entra por primera vez ya tiene la IA y la voz a texto desde el primer momento, sin esperar autorización, con un uso diario que ves en Ajustes. Las funciones Plus siguen incluidas gratis por ahora.<br><b>0.54.4</b>: nuevas <b>condiciones de uso</b> (Ajustes › Ayuda y contacto), con lo que necesitas saber de la versión gratuita, Plus y las suscripciones.<br><b>0.54.3</b>: las casillas de las listas solo se marcan dentro de la nota; en Hoy y en el Cuaderno se ven, pero tocarlas abre la nota (así no se marcan sin querer al repasar).<br><b>0.54.2</b>: los avisos rápidos (guardado, borrado, hecho, deshacer…) pasan a una píldora pequeña arriba que no tapa ni frena lo que estás haciendo; la tarjeta grande del centro queda para errores y avisos importantes.<br><b>0.54.1</b>: refuerzo de seguridad en toda la app: lo que llega de la nube, de importaciones o de otras personas se comprueba antes de mostrarlo, las librerías se sirven desde Cuaderna y al cerrar sesión se borra todo de este dispositivo.<br><b>0.54</b>: más seguridad. Las notas que pasas con enlace corto se cifran en tu móvil y el servidor ya no puede leerlas; la llave solo va en el enlace.<br><b>0.53.4</b>: si tienes la app de Android instalada desde un archivo de la web, Cuaderna te explica cómo pasarte a la versión de Google Play, que es la que se actualiza. No pierdes ninguna nota.<br><b>0.53.3</b>: guardar una página web, añadir un enlace, nombrar una plantilla o una libreta se hace en ventanas de Cuaderna, con botón para pegar el enlace, en lugar del cuadro gris del sistema.<br><b>0.53.2</b>: escanear un documento, guardar una página web o empezar desde una plantilla pasan a Anotar, debajo de la zona de escribir. El Cuaderno queda para consultar.<br><b>0.53.1</b>: las libretas de consulta (tarjetas, recetas, manuales, facturas…) no entran en «Ayúdame a organizarme». Cuaderna lo deduce por el nombre y lo que contienen, y puedes cambiarlo en cada libreta.<br><b>0.53</b>: con «Ayúdame a organizarme» activado, dos novedades. <b>Vaciar la entrada</b>: en Hoy verás cuántas notas tienes por aclarar y, de una en una, decides si ya está, para cuándo, dónde se hace, en qué libreta va o de quién depende. Y <b>A la espera</b>: marca lo que depende de otra persona (o deja que la IA lo note) y, si pasan 5 días sin novedad, Hoy te lo recuerda para reclamarlo.<br><b>0.52.1</b>: en el editor, «Dónde» y la fecha pasan arriba de los detalles, y «Para quién» queda recogido al final (Persona relacionada), porque para compartir ya está el botón de arriba.<br><b>0.52</b>: nuevo en Ajustes › Al anotar, <b>Ayúdame a organizarme</b> (apagado de serie; si no lo activas, nada cambia). Cada tarea puede decir <b>dónde</b> se hace (llamadas, ordenador, fuera o casa; la IA lo deduce al anotar) y en Hoy filtras por sitio para ver, por ejemplo, todas las llamadas pendientes de una vez. Y con <b>Algún día</b> apartas lo que no toca ahora: sale de Hoy y espera en Cuaderno › Algún día hasta que le pongas fecha.<br><b>0.51.2</b>: los avisos (guardado, novedades, deshacer…) salen en el centro de la pantalla, más grandes y claros, sin tapar ningún botón.<br><b>0.51.1</b>: en Hoy, «Capturado hoy» sube justo debajo de «Para hoy», y lo capturado hoy y las ideas de anoche también tienen su filtro arriba.<br><b>0.51</b>: el equipo de Cuaderna puede enviarte de vez en cuando una nota (novedades, agradecimientos, algo que probar): te llega como una nota más en Hoy, con un aviso para abrirla.<br><b>0.50.5</b>: en Hoy, «para hoy», «vencidas», «esta semana» y «por recordar» son filtros: tócalos para ver solo eso, y otra vez (o «Ver todo») para volver.<br><b>0.50.4</b>: las tipografías se cargan desde la propia Cuaderna (sin pedir nada a Google) y la página está mejor preparada para que la encuentren los buscadores.<br><b>0.50.3</b>: la administración de Cuaderna se hace ahora desde el portal interno de Astillero, así que la app queda más ligera para todos.<br><b>0.50.2</b>: todas las ventanas que suben desde abajo (compartir, libreta, ancla, sugerencias…) tienen un botón ✕ para cerrar, y la de compartir, además, «Cancelar».<br><b>0.50.1</b>: al enviar una nota por correo, el cuadro del mensaje es más grande, crece mientras escribes, admite saltos de línea y queda a la vista sobre el teclado.<br><b>0.50</b>: importar de OneNote y Evernote, ahora a prueba de cortes: primero cuenta lo que hay, importa por tandas mientras sigues usando Cuaderna, se puede pausar y, si se corta la conexión o cierras la app, sigue donde se quedó sin duplicar nada; al final te dice si ha entrado todo. En el ordenador, las libretas se pueden arrastrar unas dentro de otras. Y si mueves o creas una libreta donde ya hay otra igual o parecida («01 Badajoz» y «BADAJOZ»), te deja fusionarlas eligiendo el nombre final o decir que son distintas; la Revisión de Cuaderna también las detecta.<br><b>0.49</b>: al borrar una libreta puedes borrar también sus notas y las libretas que tiene dentro, con opción de deshacer (Plus). Y las libretas estrenan imagen: cada una lleva una ilustración y un color según su nombre (recetas, viajes, facturas, coche, clientes, una ciudad…), y si no, su inicial. Se puede cambiar en la libreta › Imagen.<br><b>0.47.1</b>: el escáner de tarjetas y documentos encuadra mucho mejor: encuentra los cuatro bordes aunque la tarjeta tenga franjas de color, esté girada, haya objetos alrededor o sea una hoja blanca sobre una mesa blanca, y afina cada esquina sobre el borde real.<br><b>0.47</b>: dos funciones Plus nuevas. <b>Convertir en guion</b>: una grabación larga (una clase, una reunión) se convierte en un documento ordenado con resumen, puntos clave y todo el contenido desarrollado. <b>Libreta a contactos</b>: lee todas las tarjetas de visita de una libreta, te avisa de los datos dudosos para corregirlos y las pasa a tus contactos de una vez.<br><b>0.46</b>: en el resumen diario por correo, cada nota lleva su enlace: tócala y se abre directamente en Cuaderna (en la app de Android, si la tienes).<br><b>0.45.2</b>: si al entrar con Google se deja sin marcar el permiso de Google Drive, Cuaderna lo explica y ofrece volver a entrar, en vez de dar un error.<br><b>0.45.1</b>: Estadísticas y Ayuda tienen un botón para volver a Ajustes (y el «atrás» del móvil también vuelve).<br><b>0.45</b>: la pregunta de la mañana ya no salta con cualquier alarma: solo con la primera que suena después de dormir (con el móvil en reposo), una vez cada 12 horas; las de pastillas o recordatorios no cuentan. También puedes fijar una hora. Necesita la nueva versión de la app de Google Play.<br><b>0.44.1</b>: la versión de la app pasa a Ajustes › Ayuda y contacto.<br><b>0.44</b>: Ajustes más claros, en cuatro bloques (tu cuenta, cómo funciona Cuaderna, tus datos y ayuda); lo técnico pasa a «Avanzado». Ves cuánto espacio te queda en tu OneDrive o Google Drive y te avisa antes de que se llene (si se llena, nada se pierde: las notas esperan en el dispositivo). Nueva <b>Revisión de Cuaderna</b> para limpiar notas vacías, repetidas, olvidadas y lo que más ocupa. Importar de OneNote y Evernote es gratis para todos. La app de Android se actualiza solo desde Google Play.<br><b>0.43</b>: llega Cuaderna Plus (en preparación): las funciones avanzadas llevan la etiqueta «Plus» y siguen gratis durante la prueba.<br><b>0.42</b>: libretas dentro de libretas, hasta 6 niveles, como en OneNote. Cada libreta puede tener notas y otras libretas dentro; al importar de OneNote se respetan sus grupos de secciones.<br><b>0.41.3</b>: las fotos de tarjetas de visita (por ejemplo, importadas de OneNote) se convierten en tarjetas con sus datos, una a una o toda una libreta de golpe.<br><b>0.41.2</b>: dentro de una libreta, etiqueta o vista, el buscador busca solo ahí (con un botón para buscar en todas).<br><b>0.41.1</b>: las tarjetas de visita se pueden guardar en tus contactos (Compartir › Guardar en contactos, archivo .vcf).<br><b>0.41</b>: importar de OneNote (Ajustes › Tus datos): eliges blocs y secciones y se traen las páginas con texto, imágenes y adjuntos, cada sección como una libreta.<br><b>0.40.2</b>: mejoras de seguridad: las notas que te pasan se comprueban antes de guardarlas y te pide confirmación; los adjuntos web se descargan en vez de abrirse.<br><b>0.40</b>: la barra de formato explica cada botón al pasar el ratón (o manteniendo pulsado en el móvil); nuevo botón de subtítulo; al insertar una tabla eliges cuántas columnas y filas; y la ventana de enlazar notas tiene botón para cerrar.<br><b>0.39.3</b>: si la usas sin cuenta, ahora es fácil pasar a tu cuenta: botón «Conectar cuenta» siempre a la vista y arriba del todo en Ajustes; y al entrar con Microsoft te deja elegir la cuenta.<br><b>0.39.2</b>: la administración se abre al momento con lo último que viste y se actualiza sola; el servidor se mantiene despierto de día para que todo responda antes.<br><b>0.39.1</b>: el icono de Admin ya no muestra el número de tareas de Hoy.<br><b>0.39</b>: las notas que pasas ya no se quedan en «pendiente»: Cuaderna te dice si la otra persona la ha abierto, cuántos puntos lleva y cuándo la termina, sin que tenga que avisarte.<br><b>0.38</b>: <b>ayudas en los botones</b> (pasa el ratón por encima o, en el móvil, mantén pulsado) y <b>recorrido guiado</b> para conocer Cuaderna en un minuto (Ayuda › Ver el recorrido).<br><b>0.37</b>: Cuaderna estrena casa: ahora vive en <b>cuaderna.astillerosoftware.es</b>. La dirección antigua te trae aquí sola.<br><b>0.36.4</b>: Cuaderna estrena firma: ahora es una app de <b>Astillero</b>.<br><b>0.36</b>: nueva pantalla de entrada; sección propia de <b>Administración</b> (solo para quien administra); al pasar una nota, mensaje más claro con vista previa grande, y si quien la recibe tiene la app de Android, se abre directamente en ella.<br><b>0.34</b>: Cuaderna se usa nada más entrar; solo la inteligencia artificial y la voz a texto incluidas esperan la autorización.<br><b>0.33</b>: entrar con <b>Google</b>: tus notas, fotos y audios en tu Google Drive (carpeta «Cuaderna»), con todo lo demás igual. El resumen por correo y el calendario de Outlook siguen siendo de Microsoft.<br><b>0.32</b>: gasta menos batería y datos: al guardar solo se sube lo que cambia, los cambios de otros dispositivos se miran cada 5 minutos (o al volver a la app), y en segundo plano Cuaderna no hace nada. En Android, el resumen diario ya no se conecta a OneDrive cada media hora.<br><b>0.31</b>: al pasar una nota o enviar un WhatsApp, según escribes un nombre o un número te sugiere personas (las que ya usaste, tus tarjetas de visita y la agenda del móvil). Tu nombre sale de tu cuenta de Microsoft, sin tener que escribirlo.<br><b>0.30.1</b>: al pasar una nota por WhatsApp, el mensaje lleva la nota completa y el enlace va al final, solo para marcarla como hecha; con el servidor activo, el enlace es corto.<br><b>0.30</b>: «Pasar a otra persona» también por WhatsApp, sin permisos de correo: le llega un enlace para ver la nota sin instalar nada, marcarla como hecha y avisarte, con una invitación a probar Cuaderna. Nueva vista <b>Compartidas</b> en el Cuaderno (lo que pasas y lo que te pasan, con su estado). Estadísticas anónimas de difusión para el administrador.<br><b>0.29.2</b>: las versiones nuevas llegan nada más publicarse, sin esperar a que caduque la copia guardada.<br><b>0.29.1</b>: ventana de WhatsApp más clara (botón de cerrar, número a lo ancho, «Enviar a…» por persona e interruptor para el PDF); el botón «atrás» cierra la ventana que está encima del editor sin cerrar la nota.<br><b>0.29</b>: «Enviar por WhatsApp» (en Compartir y junto a «Para quién»): abre WhatsApp directamente en el chat de cada implicado en la nota, con el mensaje ya escrito o con el PDF (app de Android). Toma el móvil de las tarjetas de visita o de la agenda y lo recuerda.<br><b>0.28</b>: se puede usar Cuaderna sin cuenta («Probar sin cuenta» en la entrada). Las notas quedan solo en el dispositivo, con aviso y recordatorio semanal de exportar una copia; al conectar después la cuenta de Microsoft, todo se sube a OneDrive sin perder nada.<br><b>0.27.3</b>: «Convertir en lista» pasa cada línea que ya hayas escrito en la descripción a un punto de la lista.<br><b>0.27.2</b>: al escribir [] o [ ] al principio de una línea de la descripción, se convierte al momento en una casilla de lista.<br><b>0.27.1</b>: el menú de la cámara ya no se descoloca; con el móvil en horizontal la app mantiene el diseño de móvil.<br><b>0.27</b>: Notas y Biblioteca se unen en la pestaña <b>Cuaderno</b>: buscador único, vistas rápidas, crear (escáner, web, plantillas), libretas por pilas, etiquetas y personas. Exportar e importar pasan a Más › Ajustes › Tus datos.<br><b>0.26.2</b>: en la barra de formato, deshacer y rehacer, quitar el formato y volver al texto original.<br><b>0.26.1</b>: pantalla de versiones rediseñada: a pantalla completa, con fecha, título y resumen de cada versión, y fácil de cerrar (X o «atrás»).<br><b>0.26</b>: enlaces entre notas (y «Mencionada en»); historial de versiones de cada nota, para ver y recuperar las anteriores; exportarlo todo en un ZIP (Markdown y adjuntos); importar desde Evernote (.enex) con fotos, archivos y etiquetas.<br><b>0.25</b>: escáner de documentos de varias páginas que crea un PDF (con su texto leído por la IA para buscarlo); guardar páginas web (también compartiendo un enlace desde el navegador); plantillas (reunión, viaje, compra, receta, coche, proyecto, diario) y las tuyas propias; las libretas y etiquetas se abren dentro de Biblioteca.<br><b>0.24</b>: nueva pestaña <b>Biblioteca</b>: libretas agrupadas en pilas, etiquetas (#algo), descripción con formato (negritas, títulos, listas, enlaces y tablas), archivos adjuntos de cualquier tipo y búsqueda dentro de PDF, fotos y etiquetas. Los «archivadores» pasan a llamarse libretas.<br><b>0.23.4</b>: al anotar, el botón para descartar es ahora «Borrar», en rojo, y solo aparece cuando hay algo escrito.<br><b>0.23.3</b>: la fecha de una nota se ve escrita y tiene un botón claro para quitarla o anular la cita del calendario (con deshacer).<br><b>0.23.2</b>: avisos rediseñados, ahora abajo; campo de «Pregúntale a tus notas» más limpio.<br><b>0.23.1</b>: «Pregúntale a tus notas» con botón Cerrar; el botón «atrás» del móvil cierra la ventana abierta en vez de salir.<br><b>0.23</b>: «Sobre ti» en Ajustes para que la IA te entienda; «Para quién» con Personas y Asuntos; botón de sugerencias; preparada para el acceso autorizado con IA y voz incluidas.<br><b>0.22.2</b>: «Pasar a otra persona» para compartir notas con familia, amigos o colegas.<br><b>0.22.1</b>: firma del autor en la entrada, en Ajustes y en Ayuda.<br><b>0.22</b>: nuevo nombre e imagen: ahora es <b>Cuaderna</b>. Tus notas y ajustes siguen igual. Nuevo «Pasar a otra persona» (en Compartir): le llega por correo con el motivo, la añade a su Cuaderna con un toque y, cuando la termina, te avisa y tu nota se marca como hecha.<br><b>0.20</b>: agenda del móvil: botón «Agenda» en «Para quién» y sugerencias de tus contactos al escribir (app de Android). Los contactos no se copian a OneDrive.<br><b>0.19.1</b>: girar y recortar fotos: botón de recorte en cada foto de una nota, o toca la miniatura al anotar.<br><b>0.19</b>: cámara propia de Cuaderna (siempre la trasera, con linterna y marco para tarjetas); «Añadir foto» en el editor permite hacer foto o elegir de la galería. Tarjetas con fijo y móvil por separado y lupa al ajustar las esquinas.<br><b>0.18</b>: tarjetas de visita (botón de la cámara › Tarjeta de visita): se encuadran y enderezan solas, reverso opcional, datos leídos con IA y guardadas como «Empresa@Persona». Buzón Sueños y pregunta de la mañana tras el despertador (app de Android).<br><b>0.16</b>: las notas con fecha y hora pueden ir a tu calendario de Outlook; «Compartir» permite enviar la nota por correo a un compañero con el PDF adjunto; Cuaderna se puede instalar en iPhone desde Safari.<br><b>0.15</b>: inteligencia artificial con tu Azure OpenAI: ordena cada nota sola (título, resumen, tareas, para quién y fecha), lee el texto de las fotos y las tarjetas de visita, y «Pregúntale a tus notas».<br><b>0.14</b>: ficha de cada cliente o contacto con todo su historial, lo pendiente, las llamadas anotadas, nueva nota o dictado para esa persona e informe PDF de seguimiento. Toca un nombre en cualquier nota para abrir su ficha. Resumen por correo también desde el PC.<br><b>0.13</b>: Notas organizadas en buzones (Importantes, Entrada, Por hacer, Ideas, Completadas, Archivo y Todas) y libretas propias. Lo completado pasa solo al Archivo a los 7 días. Deslizar a la izquierda archiva.<br><b>0.12</b>: lienzo a pantalla completa: zoom y desplazamiento con dos dedos o la rueda del ratón, imágenes con recorte (cámara, galería o pegar), pincel, rotulador, goma, flechas, rectángulos, círculos y texto. «Anotar» sobre cualquier foto de una nota y «Dibujo» nuevo desde el editor; se puede seguir editando después.<br><b>0.11</b>: lo que escribes se guarda solo: si la app se cierra, al volver lo recuperas. Al cerrar el editor tocando fuera se guardan los cambios; la X pregunta antes de descartarlos. Los títulos largos bajan de línea.<br><b>0.10</b>: botón «Compartir» en cada nota: la envía como PDF, con su texto, lista, fotos y dibujo. Filtros de Notas en desplegables con varias opciones.<br><b>0.9</b>: escritura a mano con deshacer y rehacer, goma, grosores y colores; «Para quién» con sugerencias bajo el campo; resumen diario por correo, aviso al colgar y modo coche en la app Android.<br><b>0.6</b>: preparada para la app Android (widget, avisos aunque esté cerrada y «Compartir con Cuaderna»).<br><b>0.5</b>: título propio en cada nota, separado de la descripción; los listados muestran el título destacado y la descripción debajo.<br><b>0.4.9</b>: ordenar los puntos de una lista arrastrándolos.<br><b>0.4.8</b>: desde la primera línea con [ ] todo es lista; Intro continúa la lista; lo marcado pasa a «Hechos».<br><b>0.4.7</b>: listas con casillas.<br><b>0.4.6</b>: editor de notas reorganizado, con Guardar, Hecha y Borrar siempre visibles arriba.<br><b>0.4.5</b>: ya no aparece el aviso del nombre del dispositivo al abrir.<br><b>0.4.4</b>: campo de texto bien visible y botón de teclado; en el PC, la zona para escribir a mano se muestra con el botón del lápiz.<br><b>0.4.3</b>: estadísticas nuevas por periodo, con actividad en orden cronológico, mapa de horas y cumplimiento.<br><b>0.4.2</b>: deshacer, deslizar, ajustes que se guardan solos, hora en los recordatorios y transcripción con Azure Speech.<br><b>0.4</b>: diseño nuevo, botón de voz con nivel en vivo, etiquetas automáticas al escribir, hoja de edición con reproductor y galería, filtros y notas agrupadas por día.<br>
   <b>0.3</b>: una sola Cuaderna para móvil y PC, sincronizada con OneDrive.`;
 function pintarAyuda(){
   $("#vAyuda").innerHTML = cab("Ayuda", `Cuaderna ${VERSION}`, "ajustes") + `<button class="preguntar" id="ayudaTour">${ic("spark")}<span><b>Ver el recorrido</b><small>Un paseo de un minuto por lo principal de Cuaderna</small></span></button>
   <p style="margin:10px 2px 18px;color:var(--muted)">¿No sabes qué hace un botón? ${esMovil() ? "<b>Mantenlo pulsado</b>" : "<b>Pasa el ratón por encima</b>"} y aparece una explicación. Puedes desactivarlo en Ajustes › Este dispositivo.</p>
   <button class="preguntar" id="ayudaSug">${ic("idea")}<span><b>Sugerencias y mejoras</b><small>¿Qué echas en falta o qué cambiarías? Cuéntalo aquí</small></span></button>
-  <h3>Anotar</h3><p>Escribe con el teclado en el recuadro de arriba (en el móvil, también con el botón del teclado), dicta con el sello rojo o escribe a mano en la zona de puntos. Abajo a la izquierda tienes las herramientas: <b>deshacer</b> y <b>rehacer</b> trazo a trazo, el <b>pincel</b> (toca el punto de color para elegir grosor y color), la <b>goma</b> para borrar solo por donde pases y la <b>papelera</b> para borrar el dibujo entero (se puede deshacer). El botón rojo <b>Borrar</b> de arriba (aparece cuando has escrito algo) descarta la nota y empieza otra. En el PC, el botón del lápiz muestra u oculta la zona para escribir a mano. Pulsa <b>✓</b> para guardar. Con la cámara añades fotos. Al dictar se guarda <b>el audio original</b>: si la transcripción no cuadra, escúchalo al abrir la nota.</p>
-  <p>Mientras escribes, Cuaderna detecta <b>fechas</b> («mañana», «el jueves», «el 25 de noviembre», «en 3 días»), <b>nombres</b> de tus listas y el <b>tipo</b> de nota, y te los muestra en etiquetas de color. Si alguna no es correcta, quítala con la ✕.</p>
-  <h3>Título</h3><p>Cada nota tiene un título opcional, arriba del texto. Es lo que se ve destacado en «Hoy» y en «Notas». Si no le pones título, se usa la primera línea del texto.</p>
-  <h3>El ancla</h3><p>Para cuando no puedes anotar: guarda la hora y, si quieres, una palabra. En «Hoy» aparece en «Por recordar» para que lo completes.</p>
-  <h3>Hoy</h3><p>Tu agenda de acciones: lo que tienes por recordar, lo vencido, lo de hoy, las ideas de anoche y los próximos días. Toca el círculo para marcar algo como hecho; toca la nota para abrirla.</p>
-  <h3>Notas</h3><p>Todo lo anotado, agrupado por día. Busca por texto, nombre o fecha y filtra con las etiquetas de arriba.</p>
-  <h3>Editar una nota</h3><p>Al abrirla ves el dictado, escuchas el audio, amplías las fotos y cambias ámbito, tipo, para quién y fecha. Puedes quitar adjuntos o añadir fotos.</p>
+  <h2 class="aj-bloque">Pantalla a pantalla</h2>
+  <p style="margin:0 2px 12px;color:var(--muted)">En cada pantalla tienes el botón <b>?</b> arriba, con la ayuda de lo que estás viendo.</p>
+  ${["anotar", "hoy", "semana", "tablero", "notas", "editor", "ajustes", "estad"].map(v => { const a = ayudaDe({v}); return `<h3>${esc(a.t)}</h3><p>${esc(a.intro)}</p><ul class="ap-lista">${a.items.filter(Boolean).map(([i, t, d]) => `<li>${ic(i)}<span><b>${esc(t)}</b><small>${esc(d)}</small></span></li>`).join("")}</ul>`; }).join("")}
+  <h2 class="aj-bloque">En el ordenador</h2>
+  <p style="margin:0 2px 12px;color:var(--muted)">En el ordenador, Cuaderna está pensada para gestionar y consultar: se abre en Hoy y tiene más espacio para trabajar.</p>
+  <ul class="ap-lista">
+    <li>${ic("mas")}<span><b>Nueva nota</b><small>El botón rojo de la barra lateral (o la tecla N) abre una ventana encima de lo que estés viendo. Al guardar, vuelves donde estabas.</small></span></li>
+    <li>${ic("lista")}<span><b>Lista y nota a la vez</b><small>En pantallas anchas, la nota abierta sale a la derecha y la lista sigue a la izquierda. Pasa de una a otra con las flechas ↓ ↑; los cambios se guardan solos.</small></span></li>
+    <li>${ic("cal")}<span><b>Semana y Tablero</b><small>Semana reparte tus notas con fecha de lunes a domingo; el Tablero ordena las tareas en Por hacer, A la espera y Hecho. En los dos se arrastra para cambiar.</small></span></li>
+    <li>${ic("flecha")}<span><b>Arrastrar y soltar</b><small>Arrastra una nota para ponerle fecha, llevarla a una libreta o marcarla hecha. Y arrastra archivos del escritorio a una nota para adjuntarlos, o pega una captura con Ctrl + V.</small></span></li>
+    <li>${ic("check")}<span><b>Varias a la vez</b><small>Ctrl + clic elige notas sueltas y Mayúsculas + clic un tramo; abajo sale una barra para marcarlas hechas, ponerles fecha, moverlas, archivarlas o borrarlas.</small></span></li>
+    <li>${ic("teclado")}<span><b>Atajos de teclado</b><small>Ctrl + K para ir a cualquier sitio, / para buscar, H para marcar hecha… Pulsa ? para verlos todos.</small></span></li>
+  </ul>
+  ${esMovil() ? "" : `<button class="btn sec" id="ayudaAtajos" style="margin:4px 0 8px">${ic("teclado")}Ver los atajos de teclado</button>`}
+  <h2 class="aj-bloque">Más cosas que conviene saber</h2>
   <h3>Sincronización</h3><p>Cada nota se guarda primero en el dispositivo y se sube sola a tu OneDrive. Sin cobertura se sube al volver. El indicador de la nube te dice si está todo guardado; si pide <b>volver a entrar</b>, tócalo.</p>
   <h3>Modo noche</h3><p>En tu horario la pantalla del móvil se pone negra. Si abres Cuaderna y la cierras sin tocar nada, queda un ancla con la hora, para que por la mañana recuerdes que se te ocurrió algo. Si miras tus notas o usas la app, no se crea.</p>
   <h3>En el móvil</h3><p>En Android, instala la app Cuaderna desde Google Play; se actualiza desde allí y las mejoras de Cuaderna le llegan solas. Si mantienes pulsado el icono tienes los atajos <b>Grabar voz</b> y <b>Ancla rápida</b>.</p>
@@ -6309,15 +8103,12 @@ function pintarAyuda(){
   <h3>Sin cuenta</h3><p>Puedes usar Cuaderna sin cuenta: todo se guarda solo en este dispositivo y, si borras la app o pierdes el móvil, se pierde. Exporta una copia de vez en cuando (Más › Ajustes › Tus datos) y, cuando quieras, pulsa «Conectar» en Ajustes: todo lo que tienes se sube a tu OneDrive. Calendario, correo, compartir con otros y versiones necesitan la cuenta.</p>
   <h3>Tus datos</h3><p>En tu OneDrive, dentro de la carpeta Aplicaciones (la carpeta de la app conserva su nombre original): Notas (un fichero legible por nota), Audios, Fotos, Configuracion y Papelera.</p>
   <h3>En iPhone</h3><p>Abre <b>cuaderna.astillerosoftware.es</b> en Safari, entra con tu cuenta y pulsa <b>Compartir › Añadir a pantalla de inicio</b>. Funciona igual que en Android salvo el widget, el aviso al colgar y el modo coche, que son exclusivos de la app de Android. <a href="iphone/" target="_blank" rel="noopener">Ver la guía con imágenes</a>.</p>
-  <h3>Gestos</h3><p>En las listas, desliza una nota a la derecha para marcarla hecha y a la izquierda para archivarla (o sacarla del archivo). Para borrar, ábrela y pulsa la papelera. Siempre puedes <b>deshacer</b> desde el aviso que aparece arriba.</p>
   <h3>Hora y avisos</h3><p>Si escribes «a las 5» o «a las 17:30», Cuaderna pone la hora. Mientras Cuaderna esté abierta o en segundo plano, te avisa a esa hora.</p>
-  <h3>Transcripción</h3><p>Con Azure Speech configurado en Ajustes, las notas de voz se pasan a texto solas al guardarlas. El audio original siempre se conserva.</p>
-  <h3>Estadísticas</h3><p>Elige el periodo arriba. Verás cuánto anotas y completas frente al periodo anterior, para quién trabajas, con quién más, cuándo se te ocurren las cosas, cómo anotas y cuánto tardas en cerrar lo pendiente.</p>
-  <h3>Listas</h3><p>Empieza una línea por <b>[ ]</b> y, a partir de ahí, cada línea es un punto de la lista (al pulsar Intro, la siguiente ya empieza por [ ]; pulsa Intro en una línea vacía para salir). También puedes pulsar «Convertir en lista» al editar una nota. Lo que marcas pasa a «Hechos», al final de la nota, y arriba solo queda lo pendiente. Para cambiar el orden, arrastra cada punto desde los seis puntitos de su izquierda (en el PC también con Alt + flecha arriba/abajo). Márcalas con un toque en «Hoy», en «Notas» o dentro de la nota; verás cuántos puntos llevas hechos.</p>
   <h3>Autoría</h3><div class="autoria izq"><img class="marca" src="astillero.svg" alt="Astillero"><div>Cuaderna es una app de <b>Astillero</b>, un proyecto independiente: idea, diseño y desarrollo.<small>© ${new Date().getFullYear()} Astillero. Todos los derechos reservados.</small></div></div>
   <h3>Novedades</h3><p>${NOVEDADES}</p>`;
   $("#ayudaSug").onclick = abrirSugerencia;
   $("#ayudaTour").onclick = () => recorrido(0);
+  if ($("#ayudaAtajos")) $("#ayudaAtajos").onclick = () => abrirAtajos();
 }
 
 /* ================= Arranque ================= */
@@ -6367,7 +8158,7 @@ function pintarAyuda(){
   if (token && Date.now() >= token.exp && navigator.onLine){
     try { await accessToken(); } catch(e){ if (e.login && !esGoogle() && !["login_required", "interaction_required"].includes(vuelta)){ if (accion) lsSet("chispa.accion", accion); return irALogin(true); } }   // con Google no se reintenta en silencio: la nube avisa «Volver a entrar»
   }
-  if (token && apiBase()) comprobarAcceso().then(() => { pintarNav(); if (vista === "ajustes") pintarAjustes(); setTimeout(recibirMensajes, 4000); }).catch(() => {});   // la app se usa ya; la IA y la voz, cuando te autoricen
+  if (token && apiBase()) comprobarAcceso().then(() => { pintarNav(); setTimeout(precargarGuia, 7000); if (vista === "ajustes") pintarAjustes(); setTimeout(recibirMensajes, 4000); setTimeout(enviarSugerenciasPendientes, 6000); }).catch(() => {});   // la app se usa ya; la IA y la voz, cuando te autoricen
   notas = (await idb.todas()) || []; ordenar();
   if (token && lsGet("chispa.cuentaCambia")){   // se entró con otra nube sin salir antes: lo de la nube anterior sigue allí, se quita de aquí
     localStorage.removeItem("chispa.cuentaCambia");
@@ -6380,14 +8171,14 @@ function pintarAyuda(){
   }
   $("#app").classList.remove("oculto");
   ver(esMovil() ? "anotar" : "hoy");
-  addEventListener("resize", () => { prepararTeclado(); ajustarLienzo(); aplicarTema(); pintarEstado(); });
+  addEventListener("resize", () => { if (capturaPC && esMovil()){ capturaPC = false; document.body.classList.remove("captura-pc"); ver("anotar"); } if (panelNota() && !enPanel()) document.body.classList.remove("nota-panel"), $("#hEditar").classList.contains("on") && $("#velo").classList.add("on"); prepararTeclado(); ajustarLienzo(); aplicarTema(); pintarEstado(); });
   const capturaPrevia = await leerCapturaGuardada();
   nuevoBorrador(); ajustarLienzo();
   if (capturaPrevia) await recuperarCaptura(capturaPrevia);
   avisarEdicionPendiente();
   if (!disp.terminal){ disp.terminal = esMovil() ? "Móvil" : "PC"; lsSet("chispa.disp", disp); }   // nombre por defecto, cambiable en Ajustes
   if (accion === "ancla"){ anclaAbierta = null; await guardarAncla(new Date(), true); }
-  if (accion === "voz"){ tocado = true; empezarVoz(); }
+  if (accion === "voz"){ tocado = true; empezarGrabacion(); }
   sincronizar(true, true);
   if (!lsGet("chispa.instalada")){ lsSet("chispa.instalada", Date.now()); estadistica("app_nueva"); }
   if (lsGet("chispa.diaEst") !== hoyISO()){ lsSet("chispa.diaEst", hoyISO()); estadistica("app_dia"); }
