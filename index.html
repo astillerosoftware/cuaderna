@@ -516,6 +516,7 @@ details.e-mas{border-top:1px solid var(--line);padding-top:4px}details.e-mas>sum
 @media (max-width:899px), (max-height:559px){ .bar .et{width:112px} }
 #visor{position:fixed;inset:0;background:rgba(5,8,15,.92);display:none;align-items:center;justify-content:center;z-index:50}
 #visor img{max-width:96vw;max-height:92vh;border-radius:12px}
+.visor-x{position:absolute;top:max(14px,env(safe-area-inset-top));right:14px;display:inline-flex;align-items:center;gap:6px;padding:10px 16px;border-radius:999px;border:0;background:rgba(251,246,236,.95);color:#2B1D14;font:600 15px var(--sans,system-ui);cursor:pointer;box-shadow:0 4px 16px rgba(0,0,0,.3)}.visor-x svg{width:18px;height:18px}
 .toast{position:fixed;left:50%;bottom:calc(98px + env(safe-area-inset-bottom));transform:translate(-50%,24px);z-index:80;background:var(--ink);color:var(--on-ink);
   padding:12px 14px 12px 12px;border-radius:18px;font-size:15px;line-height:1.3;font-weight:500;display:flex;align-items:center;gap:12px;opacity:0;transition:opacity .22s,transform .28s cubic-bezier(.2,1.2,.4,1);pointer-events:none;box-shadow:0 18px 40px -14px rgba(0,0,0,.55)}
 .toast.arriba{bottom:auto;top:calc(12px + env(safe-area-inset-top));transform:translate(-50%,-24px)}
@@ -787,6 +788,7 @@ details.e-mas{border-top:1px solid var(--line);padding-top:4px}details.e-mas>sum
 .doc-min span{position:absolute;left:6px;bottom:6px;background:rgba(43,29,20,.8);color:#fff;border-radius:8px;padding:1px 8px;font-size:12px;font-weight:600}
 .doc-min button{position:absolute;top:4px;right:4px;width:30px;height:30px;border-radius:50%;background:rgba(43,29,20,.75);color:#fff;display:grid;place-items:center}.doc-min button svg{width:16px;height:16px}
 .doc-filtro{margin-bottom:14px}
+.doc-como{display:flex;align-items:center;gap:12px;margin-top:16px;font-size:13px;color:var(--muted)}.doc-ocr{display:flex;gap:10px;align-items:flex-start;margin-top:14px;font-size:14px;cursor:pointer}.doc-ocr input{width:20px;height:20px;margin-top:2px;accent-color:var(--ink)}.doc-ocr small{display:block;color:var(--muted);font-size:12.5px;margin-top:2px}
 .doc-nombre{display:flex;flex-direction:column;gap:6px;font-size:13px;color:var(--muted)}.doc-nombre input{height:48px;border-radius:14px;border:1px solid var(--line);background:var(--bg);padding:0 14px;font-size:16px;color:var(--text)}
 .bib-acc{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:14px 0 4px}
 .bib-acc button{display:flex;align-items:center;gap:10px;padding:14px;border-radius:16px;background:var(--surface);border:1px solid var(--line);font-weight:600;text-align:left;line-height:1.2}
@@ -1536,6 +1538,8 @@ body.con-foco #main{padding-top:calc(env(safe-area-inset-top) + 44px)}
       <div class="doc-mins" id="tjMins"></div>
       <div class="segm doc-filtro" id="tjFiltro"><button class="opc on" data-fil="color">Color</button><button class="opc" data-fil="gris">Gris</button><button class="opc" data-fil="bn">Blanco y negro</button></div>
       <label class="doc-nombre">Nombre del documento<input id="tjDocNombre" autocomplete="off" placeholder="Por ejemplo: Factura del frigorífico"></label>
+      <div class="doc-como"><span>Guardar como</span><div class="segm" id="tjComo"><button class="opc on" type="button" data-como="pdf">PDF</button><button class="opc" type="button" data-como="fotos">Fotos</button></div></div>
+      <label class="doc-ocr" id="tjOcrL"><input type="checkbox" id="tjOcr"><span><b>Pasar el texto a la nota</b><small>La IA lee las páginas y escribe su texto en la nota, para copiarlo, cambiarlo o buscarlo.</small></span></label>
     </div>
     <div class="lz-rec-b tj-pie"><button class="btn sec" id="tjOtraPag"><span data-i="mas"></span>Añadir página</button><div class="esp"></div><button class="btn" id="tjPdf"><span data-i="check"></span>Guardar PDF</button></div>
   </div>
@@ -1591,11 +1595,11 @@ body.con-foco #main{padding-top:calc(env(safe-area-inset-top) + 44px)}
 
 <div id="menuFoto" class="menu-foto oculto" role="menu"><button data-mf="foto"><span data-i="camara"></span>Hacer foto</button><button data-mf="galeria"><span data-i="imagen"></span>Elegir de la galería</button><button data-mf="documento"><span data-i="doc"></span>Escanear documento</button><button data-mf="tarjeta"><span data-i="user"></span>Tarjeta de visita</button></div>
 <div id="menuFotoE" class="menu-foto oculto" role="menu"><button data-mfe="foto"><span data-i="camara"></span>Hacer foto</button><button data-mfe="galeria"><span data-i="imagen"></span>Elegir de la galería</button><button data-mfe="documento"><span data-i="doc"></span>Escanear documento</button></div>
-<div id="visor"><img alt=""></div>
+<div id="visor"><img alt=""><button class="visor-x" id="visorX" type="button" aria-label="Cerrar la imagen" title="Cerrar (Esc)"><span data-i="x"></span>Cerrar</button></div>
 <div class="toast" id="toast"></div>
 
 <script src="arranque.js"></script>
 <script src="servidor.js"></script>
-<script src="app.js?v=0.70.1"></script>
+<script src="app.js?v=0.71"></script>
 </body>
 </html>
