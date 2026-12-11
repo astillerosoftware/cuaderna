@@ -1,5 +1,5 @@
 // Chispa: permite abrir la app sin cobertura. Nunca guarda datos de OneDrive ni de Microsoft.
-const CACHE = "chispa-v156";
+const CACHE = "chispa-v157";
 const FICHEROS = ["./", "./manifest.webmanifest", "./icon-192.png", "./icon-512.png", "./astillero.svg", "./servidor.js", "./arranque.js", "./app.js", "./google.html", "./fuentes/fuentes.css", "./fuentes/fraunces.woff", "./fuentes/figtree.woff"];
 self.addEventListener("install", e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(FICHEROS.map(f => new Request(f, {cache: "reload"})))).then(() => self.skipWaiting())); });
 self.addEventListener("activate", e => {
@@ -14,4 +14,14 @@ self.addEventListener("fetch", e => {
     fetch(e.request.url, {cache: "no-cache", credentials: "same-origin"}).then(r => { if (r.ok){ const copia = r.clone(); caches.open(CACHE).then(c => c.put(clave, copia)); } return r; })
       .catch(() => caches.match(clave).then(r => r || caches.match("./")))
   );
+});
+
+// Al tocar un aviso del navegador, se abre (o se trae al frente) Cuaderna con esa nota
+self.addEventListener("notificationclick", e => {
+  const id = e.notification.data?.nota; e.notification.close();
+  e.waitUntil(self.clients.matchAll({type: "window", includeUncontrolled: true}).then(l => {
+    const c = l.find(x => new URL(x.url).origin === self.location.origin);
+    if (c){ if (id) c.postMessage({tipo: "abrirNota", nota: id}); return c.focus(); }
+    return self.clients.openWindow("./" + (id ? "?nota=" + encodeURIComponent(id) : ""));
+  }));
 });
