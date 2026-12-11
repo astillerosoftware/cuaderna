@@ -1129,6 +1129,7 @@ body::before{content:"";position:fixed;left:0;right:0;top:0;height:env(safe-area
 @media (min-width:900px) and (min-height:560px){.foco-bar{left:calc(50% + 120px)}}
 body.con-foco #main{padding-top:calc(env(safe-area-inset-top) + 44px)}
 
+.papel-aviso{display:flex;align-items:center;gap:10px;padding:10px 12px;border-radius:14px;background:color-mix(in srgb,#A8322D 9%,var(--card,#fff));border:1px solid color-mix(in srgb,#A8322D 35%,var(--line));margin:4px 0 8px}.papel-aviso>svg{width:20px;height:20px;color:#A8322D;flex:none}.papel-aviso span{flex:1;display:flex;flex-direction:column}.papel-aviso small{color:var(--muted)}.papel-aviso .btn{display:inline-flex;align-items:center;gap:6px}.papel-aviso.oculto{display:none}
 .vac-2min{display:flex;align-items:center;gap:10px;padding:10px 12px;border-radius:14px;background:var(--spark-soft);border:1px solid color-mix(in srgb,var(--spark) 35%,var(--line));margin:4px 0 2px}
 #ePasarSug{margin:0 0 10px}#ePasarSug .wa-x{flex:none}.conectar-hoy{margin:0 0 12px}
 .vac-2min>svg{width:20px;height:20px;color:var(--spark-text);flex:none}.vac-2min span{flex:1;font-size:14px;line-height:1.35}.vac-2min .btn{height:40px;padding:0 14px;flex:none}
@@ -1288,6 +1289,7 @@ body.con-foco #main{padding-top:calc(env(safe-area-inset-top) + 44px)}
   </div>
   <div class="ecuerpo">
     <div class="hinfo" id="eInfo"></div>
+    <div class="papel-aviso oculto" id="ePapelera"></div>
     <div class="vac-2min oculto" id="ePasarSug"></div>
     <section class="esec">
       <h4>Título</h4>
@@ -1603,6 +1605,6 @@ body.con-foco #main{padding-top:calc(env(safe-area-inset-top) + 44px)}
 
 <script src="arranque.js"></script>
 <script src="servidor.js"></script>
-<script src="app.js?v=0.72.3"></script>
+<script src="app.js?v=0.73"></script>
 </body>
 </html>
