@@ -31,6 +31,10 @@ import com.getcapacitor.annotation.PermissionCallback;
 import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
 import java.util.ArrayList;
+import java.util.Locale;
+import android.media.AudioAttributes;
+import android.speech.tts.TextToSpeech;
+import android.speech.tts.UtteranceProgressListener;
 
 /**
  * Puente entre Android y la web de Cuaderna.
@@ -56,6 +60,7 @@ public class ChispaNativoPlugin extends Plugin {
     @Override
     public void load() {
         instancia = this;
+        prepararVoz();
         Correo.programar(getContext());
         Suenos.programar(getContext());
         if (pendiente != null) {
@@ -141,6 +146,53 @@ public class ChispaNativoPlugin extends Plugin {
         } catch (Exception e) {
             return null;
         }
+    }
+
+    // ---------- Voz de Android para el dictado guiado: funciona sin conexión y suena por el altavoz o el coche ----------
+    private TextToSpeech tts;
+    private volatile boolean ttsListo = false;
+    private final HashMap<String, PluginCall> hablando = new HashMap<>();
+    private int turno = 0;
+
+    private void prepararVoz() {
+        if (tts != null) return;
+        tts = new TextToSpeech(getContext(), estado -> {
+            if (estado != TextToSpeech.SUCCESS) return;
+            int r = tts.setLanguage(new Locale("es", "ES"));
+            if (r == TextToSpeech.LANG_MISSING_DATA || r == TextToSpeech.LANG_NOT_SUPPORTED) r = tts.setLanguage(new Locale("es"));
+            if (r == TextToSpeech.LANG_MISSING_DATA || r == TextToSpeech.LANG_NOT_SUPPORTED) return;
+            tts.setAudioAttributes(new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ASSISTANT).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build());
+            tts.setSpeechRate(1.05f);
+            tts.setOnUtteranceProgressListener(new UtteranceProgressListener() {
+                @Override public void onStart(String id) { }
+                @Override public void onDone(String id) { acabar(id, true); }
+                @Override public void onError(String id) { acabar(id, false); }
+                @Override public void onStop(String id, boolean interrupted) { acabar(id, true); }
+            });
+            ttsListo = true;
+        });
+    }
+
+    private void acabar(String id, boolean bien) {
+        PluginCall c; synchronized (hablando) { c = hablando.remove(id); }
+        if (c == null) return;
+        JSObject r = new JSObject(); r.put("ok", bien); c.resolve(r);
+    }
+
+    /** Lee un texto en voz alta y responde al acabar ({ok:false} si Android no tiene voz en español). */
+    @PluginMethod
+    public void hablar(PluginCall call) {
+        prepararVoz();
+        String texto = call.getString("texto", "");
+        if (!ttsListo || texto.isEmpty()) { JSObject r = new JSObject(); r.put("ok", false); call.resolve(r); return; }
+        String id; synchronized (hablando) { id = "c" + (++turno); hablando.put(id, call); }
+        if (tts.speak(texto, TextToSpeech.QUEUE_FLUSH, null, id) != TextToSpeech.SUCCESS) acabar(id, false);
+    }
+
+    @PluginMethod
+    public void callar(PluginCall call) {
+        if (tts != null) tts.stop();
+        call.resolve();
     }
 
     /** Versión de la app nativa, para mostrarla en Ajustes y saber si hay una nueva. */

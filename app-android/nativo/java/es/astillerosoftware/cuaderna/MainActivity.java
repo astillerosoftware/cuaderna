@@ -17,6 +17,8 @@ public class MainActivity extends BridgeActivity {
     public void onCreate(Bundle savedInstanceState) {
         registerPlugin(ChispaNativoPlugin.class);
         super.onCreate(savedInstanceState);
+        // El dictado guiado suena aunque la app se abra desde el widget o el coche (sin tocar la pantalla)
+        try { getBridge().getWebView().getSettings().setMediaPlaybackRequiresUserGesture(false); } catch (Exception ignorado) { }
         // en el móvil, siempre en vertical (en tablets se deja girar)
         if (getResources().getConfiguration().smallestScreenWidthDp < 600) setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_PORTRAIT);
         // Al volver desde «Recientes» o al recrearse la pantalla, Android repite la última orden
