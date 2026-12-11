@@ -327,7 +327,8 @@ textarea.crece{resize:none;overflow:hidden;display:block;white-space:pre-wrap;wo
 #eTitulo{width:100%;border:0;outline:0;background:transparent;font-family:var(--display);font-weight:600;font-size:19px;letter-spacing:-.01em;color:var(--text);padding:0}
 #eTitulo::placeholder{color:var(--faint);font-weight:500}
 #eTexto{width:100%;border:0;outline:0;resize:none;background:transparent;font-size:17px;line-height:1.5;padding:0;min-height:90px;display:block}
-.transc{border-left:3px solid var(--spark);padding:4px 0 4px 12px;color:var(--muted);font-size:14.5px;margin:6px 0 4px}
+.transc{color:var(--muted);font-size:14.5px;margin:8px 0 4px}.transc summary{display:inline-flex;align-items:center;gap:6px;cursor:pointer;color:var(--accent,var(--muted));font-weight:600;font-size:13.5px;list-style:none}.transc summary::-webkit-details-marker{display:none}.transc summary svg{width:16px;height:16px}.transc p{border-left:3px solid var(--spark);padding:4px 0 4px 12px;margin:8px 0 0}
+.preg-txt{font-size:15.5px;line-height:1.45;margin:4px 0 6px}.btn.peligro{background:#A8322D;color:#FBF6EC;border-color:#A8322D}
 .galeria{display:flex;gap:10px;overflow-x:auto;padding:12px 2px 4px}
 .galeria .ft{position:relative;flex:none}
 .galeria img{width:118px;height:118px;border-radius:16px;object-fit:cover;background:var(--raise);display:block;cursor:zoom-in}
@@ -1602,6 +1603,6 @@ body.con-foco #main{padding-top:calc(env(safe-area-inset-top) + 44px)}
 
 <script src="arranque.js"></script>
 <script src="servidor.js"></script>
-<script src="app.js?v=0.71.1"></script>
+<script src="app.js?v=0.72"></script>
 </body>
 </html>
