@@ -90,11 +90,23 @@ const HABLA = new Map();   // frases ya leídas (las preguntas del dictado guiad
 const PAQUETE = "es.astillerosoftware.cuaderna", PRODUCTO_PLUS = "cuaderna_plus";
 const RX_TOKEN_PLAY = /^[A-Za-z0-9._-]{20,700}$/;
 const ESTADOS_VALIDOS = ["SUBSCRIPTION_STATE_ACTIVE", "SUBSCRIPTION_STATE_IN_GRACE_PERIOD", "SUBSCRIPTION_STATE_CANCELED"];   // cancelada = pagada hasta su fecha
-const cuentaPlay = () => {
-  let v = (process.env.GOOGLE_PLAY_CUENTA || "").trim(); if (!v) return null;
-  if (!v.startsWith("{")){ try { v = Buffer.from(v, "base64").toString("utf8"); } catch(e){ return null; } }
-  try { const j = JSON.parse(v); return j.client_email && j.private_key ? j : null; } catch(e){ return null; }
-};
+// La llave de la cuenta de servicio (JSON) se acepta pegada tal cual, en base64, entre comillas o con saltos de línea de más.
+// Si no vale, estadoCuentaPlay() dice por qué (solo lo ve el administrador; nunca el contenido de la llave).
+function leerCuentaPlay(){
+  let v = (process.env.GOOGLE_PLAY_CUENTA || "").replace(/^\uFEFF/, "").trim();
+  if (!v) return {motivo: "Falta la variable GOOGLE_PLAY_CUENTA en Azure (o la Function App no se ha reiniciado)"};
+  if (/^["'].*["']$/s.test(v)) v = v.slice(1, -1).trim();
+  if (!v.startsWith("{")){ try { const d = Buffer.from(v, "base64").toString("utf8").trim(); if (d.startsWith("{")) v = d; } catch(e){} }
+  if (!v.startsWith("{")) return {motivo: "GOOGLE_PLAY_CUENTA no empieza por «{»: no parece el contenido del archivo JSON"};
+  let j = null;
+  for (const t of [v, v.replace(/\r?\n/g, "\\n"), v.replace(/\r?\n/g, "")]){ try { j = JSON.parse(t); break; } catch(e){} }
+  if (!j) return {motivo: "GOOGLE_PLAY_CUENTA no es un JSON válido (¿se pegó cortado?)"};
+  if (j.private_key) j.private_key = String(j.private_key).replace(/\\n/g, "\n");
+  if (!j.client_email || !j.private_key) return {motivo: "Al JSON de GOOGLE_PLAY_CUENTA le falta client_email o private_key"};
+  if (!/BEGIN PRIVATE KEY/.test(j.private_key)) return {motivo: "La private_key de GOOGLE_PLAY_CUENTA está incompleta"};
+  return {cuenta: j, motivo: "ok"};
+}
+const cuentaPlay = () => leerCuentaPlay().cuenta || null;
 // identificador anónimo de cada cuenta para Google Play (sin nombre ni correo): así se sabe de quién es cada pago
 const cuentaAnonima = id => crypto.createHash("sha256").update("cuaderna-plus:" + id).digest("hex").slice(0, 40);
 let accesoPlayCache = null;
@@ -278,7 +290,7 @@ const rutas = {
     // Cuaderna Plus: PLUS_EXIGIDO=1 en la Function App activa el cobro; mientras no, todo el mundo tiene las funciones Plus
     const lim = limites(u, yo), esHoy = u.dia === hoy();
     return {estado: u.estado, admin: esAdmin(yo.email, yo.id), ia: hayIA(), voz: hayVoz(), plan: planDe(u, yo), plusExigido: process.env.PLUS_EXIGIDO === "1", limitesActivos: planDe(u, yo) !== "plus" && LIMITES_ON(),
-      fundador: u.plan === "fundador", plusPlay: !!cuentaPlay(), cuentaPlay: cuentaAnonima(u.rowKey), plusHasta: plusPagado(u) ? u.plusHasta : "", plusRenueva: !!u.plusRenueva, plusBase: u.plusBase || "",
+      fundador: u.plan === "fundador", plusPlay: !!cuentaPlay(), ...(esAdmin(yo.email, yo.id) ? {plusPlayMotivo: leerCuentaPlay().motivo} : {}), cuentaPlay: cuentaAnonima(u.rowKey), plusHasta: plusPagado(u) ? u.plusHasta : "", plusRenueva: !!u.plusRenueva, plusBase: u.plusBase || "",
       uso: {ia: esHoy ? u.iaHoy || 0 : 0, iaMax: lim.ia, vozMin: Math.round((esHoy ? u.vozSegHoy || 0 : 0) / 60), vozMax: lim.voz},
       mensajes: u.estado === "autorizado" ? await mensajesPara(u) : []};
   },
