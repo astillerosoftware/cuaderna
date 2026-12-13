@@ -145,8 +145,8 @@ async function revisarPlus(u, token){
   if (s.acknowledgementState === "ACKNOWLEDGEMENT_STATE_PENDING" && s.subscriptionState === "SUBSCRIPTION_STATE_ACTIVE"){
     await fetch(`${API_PLAY}/subscriptions/${PRODUCTO_PLUS}/tokens/${encodeURIComponent(token)}:acknowledge`, {method: "POST", headers: {Authorization: "Bearer " + acceso, "Content-Type": "application/json"}, body: "{}", signal: AbortSignal.timeout(15000)}).catch(() => null);
   }
-  Object.assign(u, {plusToken: token, plusHasta: vale ? item.expiryTime : "", plusBase: item.offerDetails?.basePlanId || "", plusRenueva: !!item.autoRenewingPlan?.autoRenewEnabled, plusRevisado: ahora, plusPrueba: !!s.testPurchase});
-  await t.updateEntity({partitionKey: "u", rowKey: u.rowKey, plusToken: u.plusToken, plusHasta: u.plusHasta, plusBase: u.plusBase, plusRenueva: u.plusRenueva, plusRevisado: ahora, plusPrueba: u.plusPrueba}, "Merge");
+  Object.assign(u, {plusManual: false, plusToken: token, plusHasta: vale ? item.expiryTime : "", plusBase: item.offerDetails?.basePlanId || "", plusRenueva: !!item.autoRenewingPlan?.autoRenewEnabled, plusRevisado: ahora, plusPrueba: !!s.testPurchase});
+  await t.updateEntity({partitionKey: "u", rowKey: u.rowKey, plusManual: false, plusToken: u.plusToken, plusHasta: u.plusHasta, plusBase: u.plusBase, plusRenueva: u.plusRenueva, plusRevisado: ahora, plusPrueba: u.plusPrueba}, "Merge");
   return vale ? {ok: true} : {error: s.subscriptionState === "SUBSCRIPTION_STATE_PENDING" ? "El pago está pendiente en Google Play: en cuanto se complete tendrás Plus" : "La suscripción ya no está activa", codigo: 402};
 }
 
@@ -288,16 +288,28 @@ const rutas = {
     // si el Plus pagado ha llegado a su fecha, se pregunta a Google Play si se ha renovado (como mucho cada 6 horas)
     // Se vuelve a preguntar a Google cada 6 h aunque esté pagada: así se notan los reembolsos, las cancelaciones y las renovaciones
     // (Google no avisa por sí solo mientras no haya notificaciones en tiempo real)
-    if (u.plusToken && Date.now() - Date.parse(u.plusRevisado || 0) > 6 * 3600e3) await revisarPlus(u).catch(() => null);
+    if (u.plusToken && !u.plusManual && Date.now() - Date.parse(u.plusRevisado || 0) > 6 * 3600e3) await revisarPlus(u).catch(() => null);
     // Cuaderna Plus: PLUS_EXIGIDO=1 en la Function App activa el cobro; mientras no, todo el mundo tiene las funciones Plus
     const lim = limites(u, yo), esHoy = u.dia === hoy();
     return {estado: u.estado, admin: esAdmin(yo.email, yo.id), ia: hayIA(), voz: hayVoz(), plan: planDe(u, yo), plusExigido: process.env.PLUS_EXIGIDO === "1", limitesActivos: planDe(u, yo) !== "plus" && LIMITES_ON(),
-      fundador: u.plan === "fundador", plusPlay: !!cuentaPlay(), ...(esAdmin(yo.email, yo.id) ? {plusPlayMotivo: leerCuentaPlay().motivo} : {}), cuentaPlay: cuentaAnonima(u.rowKey), plusHasta: plusPagado(u) ? u.plusHasta : "", plusRenueva: !!u.plusRenueva, plusBase: u.plusBase || "",
+      fundador: u.plan === "fundador", plusPlay: !!cuentaPlay(), ...(esAdmin(yo.email, yo.id) ? {plusPlayMotivo: leerCuentaPlay().motivo} : {}), cuentaPlay: cuentaAnonima(u.rowKey), plusHasta: plusPagado(u) ? u.plusHasta : "", plusRenueva: !!u.plusRenueva, plusBase: u.plusBase || "", plusManual: !!u.plusManual && plusPagado(u),
+      plusPedido: u.plusPedido && !plusPagado(u) ? {plan: u.plusPedido, fecha: u.plusPedidoFecha || ""} : null,
       uso: {ia: esHoy ? u.iaHoy || 0 : 0, iaMax: lim.ia, vozMin: Math.round((esHoy ? u.vozSegHoy || 0 : 0) / 60), vozMax: lim.voz},
       mensajes: u.estado === "autorizado" ? await mensajesPara(u) : []};
   },
   // la app avisa de que el mensaje ya es una nota en su Cuaderna («recibida»), de cuándo la abre («leida») y de cuándo la marca como hecha («hecha»)
   // Cuaderna Plus: la app manda el justificante de Google Play y aquí se comprueba con Google antes de dar Plus
+  // Pedir Plus por Bizum (iPhone y ordenador, solo España): queda apuntado y Astillero lo activa desde el portal al cobrar
+  async "POST plus/pedir"(request, yo){
+    let e = {}; try { e = JSON.parse((await request.text()).slice(0, 500)); } catch(err){}
+    if (!["mensual", "anual"].includes(e.plan)) return [{error: "Plan no válido"}, 400];
+    const u = await usuarioDe(yo);
+    if (u.estado !== "autorizado") return [{error: "Tu cuenta no está activa"}, 403];
+    if (plusPagado(u)) return [{error: `Ya tienes Plus hasta el ${String(u.plusHasta).slice(0, 10)}`}, 409];
+    const t = await tabla("usuarios"), ahora = new Date().toISOString();
+    await t.updateEntity({partitionKey: "u", rowKey: u.rowKey, plusPedido: e.plan, plusPedidoFecha: ahora}, "Merge");
+    return {ok: true, plusPedido: {plan: e.plan, fecha: ahora}};
+  },
   async "POST plus/verificar"(request, yo){
     let e = {}; try { e = JSON.parse((await request.text()).slice(0, 2000)); } catch(err){}
     const token = String(e.token || "");
@@ -484,7 +496,8 @@ const rutas = {
   async "GET admin/usuarios"(request, yo){
     soloAdmin(yo);
     const t = await tabla("usuarios"), lista = [];
-    for await (const u of t.listEntities()) lista.push({id: u.rowKey, email: u.email, nombre: u.nombre, estado: u.estado, plan: PLANES.includes(u.plan) ? u.plan : "basico", creado: u.creado, ultimo: u.ultimo, iaHoy: u.dia === hoy() ? u.iaHoy || 0 : 0, iaTotal: u.iaTotal || 0, vozMinTotal: Math.round((u.vozSegTotal || 0) / 60), plusHasta: plusPagado(u) ? u.plusHasta : "", plusRenueva: !!u.plusRenueva});
+    for await (const u of t.listEntities()) lista.push({id: u.rowKey, email: u.email, nombre: u.nombre, estado: u.estado, plan: PLANES.includes(u.plan) ? u.plan : "basico", creado: u.creado, ultimo: u.ultimo, iaHoy: u.dia === hoy() ? u.iaHoy || 0 : 0, iaTotal: u.iaTotal || 0, vozMinTotal: Math.round((u.vozSegTotal || 0) / 60), plusHasta: plusPagado(u) ? u.plusHasta : "", plusRenueva: !!u.plusRenueva,
+      datos: {plusHasta: plusPagado(u) ? u.plusHasta : "", plusVia: plusPagado(u) ? (u.plusManual ? "bizum" : "play") : "", plusBase: plusPagado(u) ? u.plusBase || "" : "", pedido: u.plusPedido && !plusPagado(u) ? {plan: u.plusPedido, fecha: u.plusPedidoFecha || ""} : null}});
     lista.sort((a, b) => (a.estado === "pendiente" ? 0 : 1) - (b.estado === "pendiente" ? 0 : 1) || String(b.creado).localeCompare(a.creado));
     return {usuarios: lista};
   },
@@ -507,7 +520,7 @@ const rutas = {
     const t = await tabla("usuarios"); const u = await leer(t, "u", id);
     if (!u) return [{error: "No existe"}, 404];
     if (esAdmin(u.email, u.rowKey)) return [{error: "No se puede dar de baja a un administrador"}, 400];
-    if (plusPagado(u)) return [{error: `Tiene Plus pagado hasta el ${String(u.plusHasta).slice(0, 10)}: tiene que cancelarlo antes en Google Play`}, 400];
+    if (plusPagado(u)) return [{error: `Tiene Plus pagado hasta el ${String(u.plusHasta).slice(0, 10)}: ${u.plusManual ? "quítale antes el Plus por Bizum" : "tiene que cancelarlo antes en Google Play"}`}, 400];
     const te = await tabla("entregas"), ts = await tabla("sugerencias"), email = String(u.email || "").toLowerCase();
     let entregas = 0, sugerencias = 0;
     for await (const x of te.listEntities({queryOptions: {filter: `RowKey eq '${id}'`}})){ await te.deleteEntity(x.partitionKey, x.rowKey); entregas++; }
@@ -522,6 +535,23 @@ const rutas = {
     const t = await tabla("usuarios"); const u = await leer(t, "u", String(e.id));
     if (!u) return [{error: "No existe"}, 404];
     await t.updateEntity({partitionKey: "u", rowKey: u.rowKey, plan: e.plan, planCambiado: new Date().toISOString()}, "Merge");
+    return {ok: true};
+  },
+  // Plus pagado por Bizum: el portal lo activa hasta una fecha (AAAA-MM-DD) o lo quita (hasta vacío)
+  async "POST admin/plus-manual"(request, yo){
+    soloAdmin(yo);
+    const e = await request.json(), id = String(e.id || ""), hasta = String(e.hasta || "");
+    if (!/^[A-Za-z0-9_.:-]{1,128}$/.test(id)) return [{error: "No válido"}, 400];
+    if (hasta && !/^\d{4}-\d{2}-\d{2}$/.test(hasta)) return [{error: "Fecha no válida"}, 400];
+    if (hasta && Date.parse(hasta + "T23:59:59Z") < Date.now()) return [{error: "La fecha ya ha pasado"}, 400];
+    const t = await tabla("usuarios"); const u = await leer(t, "u", id);
+    if (!u) return [{error: "No existe"}, 404];
+    if (!u.plusManual && plusPagado(u)) return [{error: "Ya tiene Plus pagado con Google Play"}, 409];
+    const plan = ["mensual", "anual"].includes(e.plan) ? e.plan : u.plusPedido || "mensual";
+    const cambio = hasta
+      ? {plusManual: true, plusHasta: hasta + "T21:59:59Z", plusBase: "bizum-" + plan, plusRenueva: false, plusPedido: "", plusPedidoFecha: "", plusRevisado: new Date().toISOString()}
+      : {plusManual: false, plusHasta: "", plusBase: "", plusRenueva: false, plusPedido: "", plusPedidoFecha: ""};
+    await t.updateEntity({partitionKey: "u", rowKey: u.rowKey, ...cambio}, "Merge");
     return {ok: true};
   },
   async "GET admin/sugerencias"(request, yo){
@@ -540,7 +570,7 @@ const rutas = {
 };
 // ---------- estadísticas anónimas: solo contadores por día y evento, sin datos de nadie ----------
 const EVENTOS = new Set(["app_nueva", "app_dia", "sin_cuenta", "cuenta_conectada", "pasada_wa", "pasada_correo", "nota_abierta", "nota_hecha", "nota_guardar",
-  "invita_probar", "invita_video", "bienvenida", "bienvenida_instalar", "visita_astillero", "plus_ver", "plus_interes"]);
+  "invita_probar", "invita_video", "bienvenida", "bienvenida_instalar", "visita_astillero", "plus_ver", "plus_interes", "plus_bizum"]);
 async function sumarEvento(ev){
   const t = await tabla("estadisticas"), dia = hoy();
   for (let i = 0; i < 5; i++){
