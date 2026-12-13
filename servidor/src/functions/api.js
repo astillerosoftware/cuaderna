@@ -297,6 +297,7 @@ const rutas = {
     return {estado: u.estado, admin: esAdmin(yo.email, yo.id), ia: hayIA(), voz: hayVoz(), plan: planDe(u, yo), plusExigido: process.env.PLUS_EXIGIDO === "1", limitesActivos: planDe(u, yo) !== "plus" && LIMITES_ON(),
       fundador: u.plan === "fundador", plusPlay: !!cuentaPlay(), ...(esAdmin(yo.email, yo.id) ? {plusPlayMotivo: leerCuentaPlay().motivo} : {}), cuentaPlay: cuentaAnonima(u.rowKey), plusHasta: plusPagado(u) ? u.plusHasta : "", plusRenueva: !!u.plusRenueva, plusBase: u.plusBase || "", plusManual: !!u.plusManual && plusPagado(u),
       plusPedido: u.plusPedido && !plusPagado(u) ? {plan: u.plusPedido, fecha: u.plusPedidoFecha || "", codigo: u.plusPedidoCodigo || ""} : null,
+      codigoBizum: u.plusManual ? u.plusPedidoCodigo || "" : "",
       uso: {ia: esHoy ? u.iaHoy || 0 : 0, iaMax: lim.ia, vozMin: Math.round((esHoy ? u.vozSegHoy || 0 : 0) / 60), vozMax: lim.voz},
       mensajes: u.estado === "autorizado" ? await mensajesPara(u) : []};
   },
@@ -310,7 +311,7 @@ const rutas = {
     if (u.estado !== "autorizado") return [{error: "Tu cuenta no está activa"}, 403];
     if (plusPagado(u)) return [{error: `Ya tienes Plus hasta el ${String(u.plusHasta).slice(0, 10)}`}, 409];
     // Código corto para el concepto del Bizum: así se sabe de quién es el pago sin pedir teléfono ni nombre.
-    // Si ya lo había pedido, conserva el mismo código.
+    // Es el mismo para siempre (también al renovar): se conserva aunque se active o se quite Plus.
     const codigo = /^CU-[A-Z2-9]{4}$/.test(u.plusPedidoCodigo || "") ? u.plusPedidoCodigo : codigoBizum();
     const t = await tabla("usuarios"), ahora = new Date().toISOString();
     await t.updateEntity({partitionKey: "u", rowKey: u.rowKey, plusPedido: e.plan, plusPedidoFecha: ahora, plusPedidoCodigo: codigo}, "Merge");
@@ -503,7 +504,7 @@ const rutas = {
     soloAdmin(yo);
     const t = await tabla("usuarios"), lista = [];
     for await (const u of t.listEntities()) lista.push({id: u.rowKey, email: u.email, nombre: u.nombre, estado: u.estado, plan: PLANES.includes(u.plan) ? u.plan : "basico", creado: u.creado, ultimo: u.ultimo, iaHoy: u.dia === hoy() ? u.iaHoy || 0 : 0, iaTotal: u.iaTotal || 0, vozMinTotal: Math.round((u.vozSegTotal || 0) / 60), plusHasta: plusPagado(u) ? u.plusHasta : "", plusRenueva: !!u.plusRenueva,
-      datos: {plusHasta: plusPagado(u) ? u.plusHasta : "", plusVia: plusPagado(u) ? (u.plusManual ? "bizum" : "play") : "", plusBase: plusPagado(u) ? u.plusBase || "" : "", pedido: u.plusPedido && !plusPagado(u) ? {plan: u.plusPedido, fecha: u.plusPedidoFecha || "", codigo: u.plusPedidoCodigo || ""} : null}});
+      datos: {plusHasta: plusPagado(u) ? u.plusHasta : "", plusVia: plusPagado(u) ? (u.plusManual ? "bizum" : "play") : "", plusBase: plusPagado(u) ? u.plusBase || "" : "", pedido: u.plusPedido && !plusPagado(u) ? {plan: u.plusPedido, fecha: u.plusPedidoFecha || "", codigo: u.plusPedidoCodigo || ""} : null, codigoBizum: u.plusPedidoCodigo || ""}});
     lista.sort((a, b) => (a.estado === "pendiente" ? 0 : 1) - (b.estado === "pendiente" ? 0 : 1) || String(b.creado).localeCompare(a.creado));
     return {usuarios: lista};
   },
@@ -555,8 +556,8 @@ const rutas = {
     if (!u.plusManual && plusPagado(u)) return [{error: "Ya tiene Plus pagado con Google Play"}, 409];
     const plan = ["mensual", "anual"].includes(e.plan) ? e.plan : u.plusPedido || "mensual";
     const cambio = hasta
-      ? {plusManual: true, plusHasta: hasta + "T21:59:59Z", plusBase: "bizum-" + plan, plusRenueva: false, plusPedido: "", plusPedidoFecha: "", plusPedidoCodigo: "", plusRevisado: new Date().toISOString()}
-      : {plusManual: false, plusHasta: "", plusBase: "", plusRenueva: false, plusPedido: "", plusPedidoFecha: "", plusPedidoCodigo: ""};
+      ? {plusManual: true, plusHasta: hasta + "T21:59:59Z", plusBase: "bizum-" + plan, plusRenueva: false, plusPedido: "", plusPedidoFecha: "", plusRevisado: new Date().toISOString()}
+      : {plusManual: false, plusHasta: "", plusBase: "", plusRenueva: false, plusPedido: "", plusPedidoFecha: ""};
     await t.updateEntity({partitionKey: "u", rowKey: u.rowKey, ...cambio}, "Merge");
     return {ok: true};
   },

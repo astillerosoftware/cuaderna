@@ -2583,7 +2583,7 @@ function abrirPlus(clave){
   };
   // qué se puede hacer desde aquí
   if (hasta){
-    if (acceso?.plusManual){ zona.innerHTML = nota(`Pagado por Bizum hasta el ${fechaPlus(hasta)}. Unos días antes te escribiremos para renovarlo; si no, pasarás al plan gratis sin perder nada.`) + pie(`<button class="btn sec" data-x>Cerrar</button>`); return; }
+    if (acceso?.plusManual){ zona.innerHTML = nota(`Pagado por Bizum hasta el ${fechaPlus(hasta)}. Unos días antes te escribiremos para renovarlo; si no, pasarás al plan gratis sin perder nada.${acceso?.codigoBizum ? ` Para renovar, pon en el concepto del Bizum tu código de siempre: <b>${esc(acceso.codigoBizum)}</b>.` : ""}`) + pie(`<button class="btn sec" data-x>Cerrar</button>`); return; }
     zona.innerHTML = nota(`Pagado hasta el ${fechaPlus(hasta)}${acceso?.plusRenueva ? ", y se renueva solo" : ". No se renovará"}. Lo gestionas (cambiar de plan, cancelar) en Google Play.`)
       + pie(`<button class="btn sec" data-x>Cerrar</button><button class="btn" data-gestionar>Gestionar</button>`);
     return;
