@@ -12,6 +12,9 @@
 const { app } = require("@azure/functions");
 const { TableClient } = require("@azure/data-tables");
 const crypto = require("crypto");
+// «CU-7K4M»: sin 0/O, 1/I/L para que no se confundan al escribirlo en el concepto del Bizum
+const LETRAS_CODIGO = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
+const codigoBizum = () => "CU-" + Array.from(crypto.randomBytes(4), b => LETRAS_CODIGO[b % LETRAS_CODIGO.length]).join("");
 const dns = require("dns").promises, net = require("net");
 // direcciones a las que el servidor nunca debe conectarse en nombre de un usuario (red interna, loopback, metadatos…)
 const PRIVADAS = new net.BlockList();
@@ -293,7 +296,8 @@ const rutas = {
     const lim = limites(u, yo), esHoy = u.dia === hoy();
     return {estado: u.estado, admin: esAdmin(yo.email, yo.id), ia: hayIA(), voz: hayVoz(), plan: planDe(u, yo), plusExigido: process.env.PLUS_EXIGIDO === "1", limitesActivos: planDe(u, yo) !== "plus" && LIMITES_ON(),
       fundador: u.plan === "fundador", plusPlay: !!cuentaPlay(), ...(esAdmin(yo.email, yo.id) ? {plusPlayMotivo: leerCuentaPlay().motivo} : {}), cuentaPlay: cuentaAnonima(u.rowKey), plusHasta: plusPagado(u) ? u.plusHasta : "", plusRenueva: !!u.plusRenueva, plusBase: u.plusBase || "", plusManual: !!u.plusManual && plusPagado(u),
-      plusPedido: u.plusPedido && !plusPagado(u) ? {plan: u.plusPedido, fecha: u.plusPedidoFecha || ""} : null,
+      plusPedido: u.plusPedido && !plusPagado(u) ? {plan: u.plusPedido, fecha: u.plusPedidoFecha || "", codigo: u.plusPedidoCodigo || ""} : null,
+      codigoBizum: u.plusManual ? u.plusPedidoCodigo || "" : "",
       uso: {ia: esHoy ? u.iaHoy || 0 : 0, iaMax: lim.ia, vozMin: Math.round((esHoy ? u.vozSegHoy || 0 : 0) / 60), vozMax: lim.voz},
       mensajes: u.estado === "autorizado" ? await mensajesPara(u) : []};
   },
@@ -306,9 +310,12 @@ const rutas = {
     const u = await usuarioDe(yo);
     if (u.estado !== "autorizado") return [{error: "Tu cuenta no está activa"}, 403];
     if (plusPagado(u)) return [{error: `Ya tienes Plus hasta el ${String(u.plusHasta).slice(0, 10)}`}, 409];
+    // Código corto para el concepto del Bizum: así se sabe de quién es el pago sin pedir teléfono ni nombre.
+    // Es el mismo para siempre (también al renovar): se conserva aunque se active o se quite Plus.
+    const codigo = /^CU-[A-Z2-9]{4}$/.test(u.plusPedidoCodigo || "") ? u.plusPedidoCodigo : codigoBizum();
     const t = await tabla("usuarios"), ahora = new Date().toISOString();
-    await t.updateEntity({partitionKey: "u", rowKey: u.rowKey, plusPedido: e.plan, plusPedidoFecha: ahora}, "Merge");
-    return {ok: true, plusPedido: {plan: e.plan, fecha: ahora}};
+    await t.updateEntity({partitionKey: "u", rowKey: u.rowKey, plusPedido: e.plan, plusPedidoFecha: ahora, plusPedidoCodigo: codigo}, "Merge");
+    return {ok: true, plusPedido: {plan: e.plan, fecha: ahora, codigo}};
   },
   async "POST plus/verificar"(request, yo){
     let e = {}; try { e = JSON.parse((await request.text()).slice(0, 2000)); } catch(err){}
@@ -497,7 +504,7 @@ const rutas = {
     soloAdmin(yo);
     const t = await tabla("usuarios"), lista = [];
     for await (const u of t.listEntities()) lista.push({id: u.rowKey, email: u.email, nombre: u.nombre, estado: u.estado, plan: PLANES.includes(u.plan) ? u.plan : "basico", creado: u.creado, ultimo: u.ultimo, iaHoy: u.dia === hoy() ? u.iaHoy || 0 : 0, iaTotal: u.iaTotal || 0, vozMinTotal: Math.round((u.vozSegTotal || 0) / 60), plusHasta: plusPagado(u) ? u.plusHasta : "", plusRenueva: !!u.plusRenueva,
-      datos: {plusHasta: plusPagado(u) ? u.plusHasta : "", plusVia: plusPagado(u) ? (u.plusManual ? "bizum" : "play") : "", plusBase: plusPagado(u) ? u.plusBase || "" : "", pedido: u.plusPedido && !plusPagado(u) ? {plan: u.plusPedido, fecha: u.plusPedidoFecha || ""} : null}});
+      datos: {plusHasta: plusPagado(u) ? u.plusHasta : "", plusVia: plusPagado(u) ? (u.plusManual ? "bizum" : "play") : "", plusBase: plusPagado(u) ? u.plusBase || "" : "", pedido: u.plusPedido && !plusPagado(u) ? {plan: u.plusPedido, fecha: u.plusPedidoFecha || "", codigo: u.plusPedidoCodigo || ""} : null, codigoBizum: u.plusPedidoCodigo || ""}});
     lista.sort((a, b) => (a.estado === "pendiente" ? 0 : 1) - (b.estado === "pendiente" ? 0 : 1) || String(b.creado).localeCompare(a.creado));
     return {usuarios: lista};
   },
