@@ -286,7 +286,9 @@ const rutas = {
   async "POST registro"(request, yo){
     const u = await usuarioDe(yo);
     // si el Plus pagado ha llegado a su fecha, se pregunta a Google Play si se ha renovado (como mucho cada 6 horas)
-    if (u.plusToken && !plusPagado(u) && Date.now() - Date.parse(u.plusRevisado || 0) > 6 * 3600e3) await revisarPlus(u).catch(() => null);
+    // Se vuelve a preguntar a Google cada 6 h aunque esté pagada: así se notan los reembolsos, las cancelaciones y las renovaciones
+    // (Google no avisa por sí solo mientras no haya notificaciones en tiempo real)
+    if (u.plusToken && Date.now() - Date.parse(u.plusRevisado || 0) > 6 * 3600e3) await revisarPlus(u).catch(() => null);
     // Cuaderna Plus: PLUS_EXIGIDO=1 en la Function App activa el cobro; mientras no, todo el mundo tiene las funciones Plus
     const lim = limites(u, yo), esHoy = u.dia === hoy();
     return {estado: u.estado, admin: esAdmin(yo.email, yo.id), ia: hayIA(), voz: hayVoz(), plan: planDe(u, yo), plusExigido: process.env.PLUS_EXIGIDO === "1", limitesActivos: planDe(u, yo) !== "plus" && LIMITES_ON(),
