@@ -670,7 +670,7 @@ details.e-mas{border-top:1px solid var(--line);padding-top:4px}details.e-mas>sum
 .pq-cab{display:flex;align-items:center;gap:10px;justify-content:space-between;margin-bottom:6px}.pq-cerrar{display:grid;place-items:center;flex:none;width:42px;height:42px;border-radius:50%;background:var(--raise);color:var(--text)}.pq-cerrar svg{width:20px;height:20px;stroke-width:2.2}
 .pq-campo{position:relative}.hoja.mini .pq-campo textarea{display:block;width:100%;min-height:58px;padding:16px 66px 16px 18px;border-radius:20px;font-size:17px;resize:none}
 .pq-enviar{position:absolute;right:8px;bottom:8px;width:44px;height:44px;border-radius:50%;display:grid;place-items:center;background:var(--spark);color:#FBF3E4;box-shadow:0 6px 16px -8px rgba(126,33,29,.8);transition:transform .15s,opacity .15s}.pq-enviar svg{width:22px;height:22px;stroke-width:2.4}.pq-enviar:active{transform:scale(.92)}.pq-enviar:disabled{opacity:.5}
-.pq-ideas{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0}
+.pq-ideas{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0}.pq-hist{display:flex;flex-wrap:wrap;gap:6px;width:100%}.pq-tit{width:100%;display:flex;justify-content:space-between;align-items:center;font-size:12.5px;font-weight:600;color:var(--muted);margin:4px 2px 0}.pq-tit:empty{display:none}.pq-borrar{background:none;border:0;color:var(--muted);font-size:12.5px;text-decoration:underline;padding:4px;cursor:pointer}.pq-reciente{display:inline-flex;align-items:center;gap:6px}.pq-reciente svg{width:14px;height:14px;opacity:.6;flex:none}
 .pq-pensando{display:flex;align-items:center;gap:8px;color:var(--muted);padding:14px 4px}.pq-pensando svg{width:18px;height:18px;color:#E0A21F;animation:giro 1.4s linear infinite}
 .pq-resp{background:var(--bg);border-radius:16px;padding:14px 16px;line-height:1.5;margin:6px 0 4px;font-size:15px}.pq-resp.error{color:var(--danger,#D9483B)}
 .ia-caja{display:flex;gap:10px;background:var(--spark-soft);color:var(--text);border-radius:14px;padding:12px 14px;margin-top:10px;font-size:14px;line-height:1.45}
@@ -1387,11 +1387,11 @@ body.con-foco #main{padding-top:calc(env(safe-area-inset-top) + 44px)}
 
 <div class="hoja mini pregunta" id="hPregunta" role="dialog" aria-label="Pregúntale a tus notas">
   <div class="asa"></div>
-  <div class="pq-cab"><h3><span data-i="spark"></span>Pregúntale a tus notas</h3><button class="pq-cerrar" id="pqCerrar" aria-label="Cerrar"><span data-i="x"></span></button></div>
+  <div class="pq-cab"><h3><span data-i="spark"></span>Pregúntale a tus notas</h3></div>
   <p id="pqPersona"></p>
   <div class="pq-campo"><textarea id="pqIn" class="crece" rows="1" placeholder="¿Qué tengo pendiente esta semana?" enterkeyhint="send"></textarea><button class="pq-enviar" id="pqOk" aria-label="Preguntar"><span data-i="subir"></span></button></div>
-  <div class="pq-ideas" id="pqIdeas"></div>
   <div id="pqRes"></div>
+  <div class="pq-ideas" id="pqIdeas"></div>
 </div>
 
 <div class="hoja mini enviar" id="hEnlazar" role="dialog" aria-label="Enlazar con otra nota">
@@ -1605,6 +1605,6 @@ body.con-foco #main{padding-top:calc(env(safe-area-inset-top) + 44px)}
 
 <script src="arranque.js"></script>
 <script src="servidor.js"></script>
-<script src="app.js?v=0.74.1"></script>
+<script src="app.js?v=0.74.2"></script>
 </body>
 </html>
